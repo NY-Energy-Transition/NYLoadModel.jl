@@ -15,8 +15,12 @@ using Downloads
 using JSON
 using LinearAlgebra
 using Parquet2
+using Random
 using Statistics
 using TimeZones
+import Lux
+import Optimisers
+import Zygote
 
 include("timefeatures.jl")
 include("weather.jl")
@@ -38,6 +42,7 @@ include("allocation.jl")
 include("levels.jl")
 include("sienna.jl")
 include("build.jl")
+include("training.jl")
 include("cli.jl")
 
 end
