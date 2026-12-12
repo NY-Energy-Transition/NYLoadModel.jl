@@ -208,11 +208,17 @@ Python tests are in `tests/`), one module at a time. The Julia version has:
   `src/models.jl`), and the NREL downloads and readers (`src/buildings.jl`);
 - the allocation to buses, the electrification levels, the sienna_ny files and the build (`src/allocation.jl`,
   `src/levels.jl`, `src/sienna.jl`, `src/build.jl`);
-- every `ny-load-model` command except `train-baseline` and `train-buildings` (`src/cli.jl`).
+- the training of the baseline and building networks (`src/training.jl`);
+- every `ny-load-model` command (`src/cli.jl`).
 
-Training the networks is in the Python package only. `scripts/export_networks.py` writes a trained model's networks
-to a `.network.json` file, which the Julia version loads. The Julia modules are checked against the Python package.
-In the parity checks below:
+The Julia version trains the networks as scikit-learn's `MLPRegressor` (scikit-learn 1.9.1) does in the Python package.
+The networks have two hidden layers of 100 ReLU units and starting weights drawn as scikit-learn draws them. They are
+trained with Adam as scikit-learn writes it (the bias correction in the step size, and ε added to the uncorrected √v),
+on batches of 200 hours reshuffled every epoch, with an L2 penalty of 1e-4. Early stopping uses the R² of a random 10%
+of the hours, held out from training, and keeps the weights from the epoch with the best R². The random numbers come
+from Julia's `Xoshiro`, so a network trained in Julia differs from the Python network of the same seed.
+`scripts/export_networks.py` writes a Python model's networks to a `.network.json` file, which the Julia version loads.
+The Julia modules are checked against the Python package. In the parity checks below:
 - the calendar features are identical for every hour from 1980 to 2100 in New York, Toronto and Chicago time;
 - holiday dates are identical from 1950 to 2150;
 - on synthetic temperature series, gap filling, previous-24-hour means and zone and region temperatures differ from
@@ -225,7 +231,24 @@ In the parity checks below:
 - with the exported networks of the baseline, ResStock upgrade 1 and ComStock upgrade 32 models, the build writes
   files with the same rows, columns and labels as Python's; series differ by less than 1e-11 MW and config values by
   less than 1e-8 MWh. This holds both for the models trained on airport temperatures, built for weather years 2012
-  and 2016, and for those trained on TGW temperatures, built for 1983 and 2019.
+  and 2016, and for those trained on TGW temperatures, built for 1983 and 2019;
+- on synthetic data, from the same starting weights and batches, ten epochs of the Julia training give scikit-learn's
+  weights to within 1e-15. With the random draws that scikit-learn made while it trained (starting weights, validation
+  hours and each epoch's order of the training hours), the Julia training runs the same number of epochs, reaches the
+  same best validation R² and ends with the same weights to within 1e-13, for networks with one output and with three,
+  two seeds each;
+- a Julia model trained on the same data with its own random numbers was compared with the Python model on New York's
+  annual energy and peak load, by Welch's t over seeds (Julia minus Python). On TGW's historical temperatures (weather
+  years 1981-2019), with three seeds in each language and each seed of a building model calibrated on its own, t for
+  the mean annual energy is -0.11 for the baseline, -0.08 for ResStock upgrade 1, -0.20 for ComStock upgrade 32 and
+  -1.07 for ComStock upgrade 31, and for the mean annual peak 1.10, 1.01, 0.13 and 1.58. With three seeds, t reaches
+  its 5% critical value (2.78) only for a difference of about 2.3 seed standard deviations. With ten seeds in each
+  language, ComStock upgrade 31's mean annual energy (a net decrease) is -1.632 ± 0.14 TWh in Python and -1.755 ±
+  0.098 TWh in Julia (mean ± standard deviation over the seeds; t = -2.3, p = 0.03). The difference, 0.12 TWh, is
+  smaller than the standard deviation of the Python seeds. Its mean annual peak is 6,039 ± 260 MW in Python and 6,146
+  ± 190 MW in Julia (t = 1.1);
+- the Julia baseline trained on TGW temperatures without 2016 and scored on 2016's observed load has a mean absolute
+  percentage error of 2.19% for New York and a bias of +0.43%, against 2.22% and +0.28% for the Python baseline.
 
 The Julia version needs Julia 1.12 or later. The versions below are those in `Manifest.toml`.
 
@@ -235,15 +258,19 @@ The Julia version needs Julia 1.12 or later. The versions below are those in `Ma
 | CSV.jl | 1.3.0 | [JuliaData/CSV.jl](https://github.com/JuliaData/CSV.jl) | -- |
 | DataFrames.jl | 1.8.3 | [JuliaData/DataFrames.jl](https://github.com/JuliaData/DataFrames.jl) | [10.18637/jss.v107.i04](https://doi.org/10.18637/jss.v107.i04) |
 | JSON.jl | 1.13.4 | [JuliaIO/JSON.jl](https://github.com/JuliaIO/JSON.jl) | -- |
+| Lux.jl | 1.33.0 | [LuxDL/Lux.jl](https://github.com/LuxDL/Lux.jl) | -- |
+| Optimisers.jl | 0.4.13 | [FluxML/Optimisers.jl](https://github.com/FluxML/Optimisers.jl) | -- |
 | Parquet2.jl | 0.2.37 | [ExpandingMan/Parquet2.jl](https://gitlab.com/ExpandingMan/Parquet2.jl) | -- |
 | TimeZones.jl | 1.23.0 | [JuliaTime/TimeZones.jl](https://github.com/JuliaTime/TimeZones.jl) | -- |
 | URIs.jl | 1.7.3 | [JuliaWeb/URIs.jl](https://github.com/JuliaWeb/URIs.jl) | -- |
 | XLSX.jl | 0.13.5 | [JuliaData/XLSX.jl](https://github.com/JuliaData/XLSX.jl) | -- |
 | ZipArchives.jl | 2.6.1 | [JuliaIO/ZipArchives.jl](https://github.com/JuliaIO/ZipArchives.jl) | -- |
+| Zygote.jl | 0.7.22 | [FluxML/Zygote.jl](https://github.com/FluxML/Zygote.jl) | [10.48550/arXiv.1810.07951](https://doi.org/10.48550/arXiv.1810.07951) |
 
 ArgParse.jl reads the command line. JSON.jl reads and writes the `.network.json` files and parses the Data Miner API's
 responses, URIs.jl encodes the API's queries, XLSX.jl reads ISO-NE's `.xlsx` workbooks, and ZipArchives.jl reads
-NYISO's monthly zips.
+NYISO's monthly zips. Lux.jl defines the networks, Zygote.jl computes the gradients, and Optimisers.jl applies
+`SklearnAdam` (`src/training.jl`), a rule that updates the weights as scikit-learn's Adam does.
 
 By default, TimeZones.jl computes time zone transitions only through 2037. For a later hour, `local_time` takes the UTC
 offset at the same date and time in the latest year before 2038 with the same calendar (1 January on the same weekday,
@@ -257,17 +284,26 @@ To install the Julia version and run its tests, from the repository root:
 julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
 ```
 
-The commands take the same options as in Python, except that `calibrate` and `build` take `.network.json` files as
-models; `julia --project=. -m NYLoadModel <command> --help` lists them. For example, to export the models trained under
-Getting Started and build with them:
+The commands take the same options as in Python, except that models are `.network.json` files: the training commands
+write them, and `calibrate` and `build` read them. `julia --project=. -m NYLoadModel <command> --help` lists the
+options. For example, to train the models of Getting Started in Julia, with `--years 2002-2019` so that the baseline's
+last training year is 2019, and build with them:
 
 ```
-uv run python scripts/export_networks.py models/baseline.pkl models/resstock_up01.pkl models/comstock_up32.pkl
+julia --project=. -m NYLoadModel train-baseline --load data/nyiso/load.parquet \
+    --temperature zonal_T2C_historical_1980_2019.csv --years 2002-2019 --out models/baseline.network.json
+julia --project=. -m NYLoadModel train-buildings --stock resstock --cache-dir data/nrel \
+    --temperature zonal_T2C_historical_1980_2019.csv --out models/resstock_up01.network.json
+julia --project=. -m NYLoadModel train-buildings --stock comstock --cache-dir data/nrel \
+    --temperature zonal_T2C_historical_1980_2019.csv --out models/comstock_up32.network.json
 julia --project=. -m NYLoadModel build --temperature zonal_T2C_historical_1980_2019.csv --years 1980-2019 \
     --series-dir <TIMESERIES_DIR> --config-dir <run>/config/load --baseline-model models/baseline.network.json \
     --resstock-model models/resstock_up01.network.json --resstock-level 0.5 \
     --comstock-model models/comstock_up32.network.json --comstock-level 0.25
 ```
+
+To build with models trained in Python instead, export them first:
+`uv run python scripts/export_networks.py models/baseline.pkl models/resstock_up01.pkl models/comstock_up32.pkl`.
 
 The scripts in `test/parity/` run the parity check. `write_python.py` writes synthetic inputs and the Python package's
 outputs to a directory. `compare.jl` computes the same quantities in Julia from those inputs, and stops with an error
@@ -303,6 +339,29 @@ uv run python test/parity/write_nrel_python.py <NREL cache directory> <directory
 julia --project=. test/parity/compare_nrel.jl <NREL cache directory> <directory>
 uv run python test/parity/write_build_python.py <temperature> <model directory> 2012,2016 <directory>
 julia --project=. test/parity/compare_build.jl <temperature> <model directory> 2012,2016 <directory>
+```
+
+For training, `write_optimizer_python.py` trains scikit-learn's network for ten epochs from set starting weights on
+batches in a set order, and `compare_optimizer.jl` stops with an error if a Julia weight after the first or last
+epoch differs from scikit-learn's by more than 1e-9 times the largest change of any of scikit-learn's weights from its
+starting value. `write_training_replay_python.py` trains scikit-learn's network with early stopping and records its
+random draws; `compare_training_replay.jl` trains with the same draws and stops with an error if the number of epochs
+differs, the best validation R² differs by more than 1e-9 or a weight by more than 1e-8.
+
+`compare_training.jl` compares a model trained in Julia with one of the same kind trained in Python and exported. For
+each weather year that the temperature file covers in full, each seed's network gives New York's annual energy and peak
+(each seed of a building model calibrated on its own). The script prints each seed's means over the years, the number of
+years in which the two models' means over seeds differ by less than the range of the Python seeds, and Welch's t for the
+difference between the languages in the seeds' means. `holdout_baseline.jl` trains the baseline without one year and
+scores it on that year, as `scripts/smoke_baseline.py` does in Python.
+
+```
+uv run python test/parity/write_optimizer_python.py <file>
+julia --project=. test/parity/compare_optimizer.jl <file>
+uv run python test/parity/write_training_replay_python.py <file>
+julia --project=. test/parity/compare_training_replay.jl <file>
+julia --project=. test/parity/compare_training.jl <temperature> <Python model> <Julia model> [years]
+julia --project=. test/parity/holdout_baseline.jl <load> <temperature> [test year] [model file]
 ```
 
 ## Getting Started

@@ -1,5 +1,4 @@
-# The command line: julia --project=. -m NYLoadModel <command> --help for each command's options. The commands that
-# train networks are in the Python package only.
+# The command line: julia --project=. -m NYLoadModel <command> --help for each command's options.
 
 """Years from "1980-2019", "1983" or "1983,1999"."""
 function years_arg(s::AbstractString)
@@ -9,6 +8,17 @@ function years_arg(s::AbstractString)
         append!(out, parse(Int, a):parse(Int, b))
     end
     return out
+end
+
+"""Hourly load by zone from a .parquet or .csv file. The times (UTC, or with an offset) are the column named `time` or
+else the only column that is not numeric, as in pandas' files, which keep the index's name (such as `utc`)."""
+function read_load(path::AbstractString)
+    df = read_table(path)
+    tcols = "time" in names(df) ? ["time"] : [c for c in names(df) if !(eltype(df[!, c]) <: Union{Missing, Real})]
+    length(tcols) == 1 || throw(ArgumentError("$path: expected one column of times, found $tcols"))
+    rename!(df, only(tcols) => "time")
+    df.time = utc.(df.time)
+    return select(df, "time", Not("time"))
 end
 
 """Levels from a number (one level in every zone) or a CSV file with columns zone and level."""
@@ -49,6 +59,12 @@ function cli_settings(; testing::Bool=false)
             action = :command
         "download-stock"
             help = "download NREL NYISO aggregates for one upgrade"
+            action = :command
+        "train-baseline"
+            help = "train the baseline network"
+            action = :command
+        "train-buildings"
+            help = "train the residential or commercial network"
             action = :command
         "calibrate"
             help = "electrification levels that meet target annual increments"
@@ -91,6 +107,45 @@ function cli_settings(; testing::Bool=false)
             help = "default: resstock 1, comstock 32"
         "--cache-dir"
             required = true
+    end
+    @add_arg_table! s["train-baseline"] begin
+        "--load"
+            required = true
+            help = "hourly load by zone, from download-nyiso"
+        "--temperature"
+            required = true
+            help = "zonal temperature (acorn-julia's zonal_T2C_*.csv)"
+        "--years"
+            help = "training years (default: all with both load and temperature)"
+        "--seeds"
+            arg_type = Int
+            default = length(SEEDS)
+            help = "number of networks, trained from seeds 0, 1, ..."
+        "--out"
+            required = true
+            help = "model file (.network.json)"
+    end
+    @add_arg_table! s["train-buildings"] begin
+        "--stock"
+            required = true
+            range_tester = in(keys(RELEASES))
+            help = "resstock or comstock"
+        "--upgrade"
+            arg_type = Int
+            help = "default: resstock 1, comstock 32"
+        "--cache-dir"
+            required = true
+            help = "where download-stock put the aggregates"
+        "--temperature"
+            required = true
+            help = "zonal temperature covering 2018"
+        "--seeds"
+            arg_type = Int
+            default = length(SEEDS)
+            help = "number of networks, trained from seeds 0, 1, ..."
+        "--out"
+            required = true
+            help = "model file (.network.json)"
     end
     @add_arg_table! s["calibrate"] begin
         "--model"
@@ -180,6 +235,19 @@ function run_command(args::AbstractVector{<:AbstractString}; testing::Bool=false
         upgrade = something(a["upgrade"], DEFAULT_UPGRADE[a["stock"]])
         paths = download_aggregates(a["stock"], upgrade, a["cache-dir"])
         println("$(length(paths)) files in $(dirname(first(paths)))")
+    elseif cmd == "train-baseline"
+        m = fit_baseline(read_load(a["load"]), read_zonal_temperature(a["temperature"]);
+                         years=a["years"] === nothing ? nothing : years_arg(a["years"]), seeds=0:(a["seeds"] - 1))
+        save_model(a["out"], m)
+        println("wrote $(a["out"])")
+    elseif cmd == "train-buildings"
+        upgrade = something(a["upgrade"], DEFAULT_UPGRADE[a["stock"]])
+        paths = download_aggregates(a["stock"], upgrade, a["cache-dir"])
+        m = fit_sector(a["stock"], upgrade, read_increase(paths), read_zonal_temperature(a["temperature"]),
+                       zone_target(a["stock"], upgrade); target_months=target_months(a["stock"]),
+                       seeds=0:(a["seeds"] - 1))
+        save_model(a["out"], m)
+        println("wrote $(a["out"])")
     elseif cmd == "calibrate"
         full = predict(load_model(a["model"]), read_zonal_temperature(a["temperature"]);
                        times=standard_hours(a["year"]))
