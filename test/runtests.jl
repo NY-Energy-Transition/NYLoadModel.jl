@@ -186,3 +186,4 @@ end
 include("readers.jl")
 include("networks.jl")
 include("cli.jl")
+include("training.jl")
