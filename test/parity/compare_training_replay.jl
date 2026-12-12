@@ -4,8 +4,9 @@
 # same best validation R² and keep the same network, to rounding error. compare_optimizer.jl checks the updates alone.
 #
 # Usage, from the repository root:
-#     uv run python test/parity/write_training_replay_python.py <record file>
+#     uv run python test/parity/write_training_replay_python.py <record file> [training command and options]
 #     julia --project=. test/parity/compare_training_replay.jl <record file>
+# The record is of synthetic data or, given the arguments of a training command, of the networks it trains.
 using JSON, Printf, NYLoadModel
 const N = NYLoadModel
 
