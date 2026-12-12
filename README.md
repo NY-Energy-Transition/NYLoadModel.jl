@@ -233,20 +233,21 @@ The Julia modules are checked against the Python package. In the parity checks b
   less than 1e-8 MWh. This holds both for the models trained on airport temperatures, built for weather years 2012
   and 2016, and for those trained on TGW temperatures, built for 1983 and 2019;
 - on synthetic data, from the same starting weights and batches, ten epochs of the Julia training give scikit-learn's
-  weights to within 1e-15. With the random draws that scikit-learn made while it trained (starting weights, validation
-  hours and each epoch's order of the training hours), the Julia training runs the same number of epochs, reaches the
-  same best validation R² and ends with the same weights to within 1e-13, for networks with one output and with three,
-  two seeds each;
+  weights to within 1e-15;
+- with the random draws that scikit-learn made while it trained (starting weights, validation hours and each epoch's
+  order of the training hours), the Julia training runs the same number of epochs, reaches the same best validation R²
+  and ends with the same weights to within 6e-13. This holds for four networks on synthetic data (one output and three,
+  two seeds each) and for three ComStock upgrade 31 networks on their training data from TGW temperatures (seeds 0, 1
+  and 2);
 - a Julia model trained on the same data with its own random numbers was compared with the Python model on New York's
   annual energy and peak load, by Welch's t over seeds (Julia minus Python). On TGW's historical temperatures (weather
   years 1981-2019), with three seeds in each language and each seed of a building model calibrated on its own, t for
   the mean annual energy is -0.11 for the baseline, -0.08 for ResStock upgrade 1, -0.20 for ComStock upgrade 32 and
   -1.07 for ComStock upgrade 31, and for the mean annual peak 1.10, 1.01, 0.13 and 1.58. With three seeds, t reaches
-  its 5% critical value (2.78) only for a difference of about 2.3 seed standard deviations. With ten seeds in each
-  language, ComStock upgrade 31's mean annual energy (a net decrease) is -1.632 ± 0.14 TWh in Python and -1.755 ±
-  0.098 TWh in Julia (mean ± standard deviation over the seeds; t = -2.3, p = 0.03). The difference, 0.12 TWh, is
-  smaller than the standard deviation of the Python seeds. Its mean annual peak is 6,039 ± 260 MW in Python and 6,146
-  ± 190 MW in Julia (t = 1.1);
+  its 5% critical value (2.78) only for a difference of about 2.3 seed standard deviations. ComStock upgrade 31, which
+  had the largest t, was also compared with 30 seeds in each language: its mean annual energy (a net decrease) is
+  -1.703 ± 0.12 TWh in Python and -1.738 ± 0.12 TWh in Julia (mean ± standard deviation over the seeds; t = -1.11),
+  and its mean annual peak is 6,126 ± 220 MW in Python and 6,140 ± 200 MW in Julia (t = 0.26);
 - the Julia baseline trained on TGW temperatures without 2016 and scored on 2016's observed load has a mean absolute
   percentage error of 2.19% for New York and a bias of +0.43%, against 2.22% and +0.28% for the Python baseline.
 
@@ -344,9 +345,11 @@ julia --project=. test/parity/compare_build.jl <temperature> <model directory> 2
 For training, `write_optimizer_python.py` trains scikit-learn's network for ten epochs from set starting weights on
 batches in a set order, and `compare_optimizer.jl` stops with an error if a Julia weight after the first or last
 epoch differs from scikit-learn's by more than 1e-9 times the largest change of any of scikit-learn's weights from its
-starting value. `write_training_replay_python.py` trains scikit-learn's network with early stopping and records its
-random draws; `compare_training_replay.jl` trains with the same draws and stops with an error if the number of epochs
-differs, the best validation R² differs by more than 1e-9 or a weight by more than 1e-8.
+starting value. `write_training_replay_python.py` trains scikit-learn's network with early stopping on synthetic data
+and records its random draws. Given instead the arguments of a training command (such as `train-buildings --stock
+comstock --upgrade 31 ...`), it runs that command and records the draws of every network the command trains.
+`compare_training_replay.jl` trains with the same draws and stops with an error if the
+number of epochs differs, the best validation R² differs by more than 1e-9 or a weight by more than 1e-8.
 
 `compare_training.jl` compares a model trained in Julia with one of the same kind trained in Python and exported. For
 each weather year that the temperature file covers in full, each seed's network gives New York's annual energy and peak
@@ -358,7 +361,7 @@ scores it on that year, as `scripts/smoke_baseline.py` does in Python.
 ```
 uv run python test/parity/write_optimizer_python.py <file>
 julia --project=. test/parity/compare_optimizer.jl <file>
-uv run python test/parity/write_training_replay_python.py <file>
+uv run python test/parity/write_training_replay_python.py <file> [training command and options]
 julia --project=. test/parity/compare_training_replay.jl <file>
 julia --project=. test/parity/compare_training.jl <temperature> <Python model> <Julia model> [years]
 julia --project=. test/parity/holdout_baseline.jl <load> <temperature> [test year] [model file]
