@@ -278,3 +278,6 @@ function has_full_year(temp::AbstractDataFrame, y::Integer)
     zones = [n for n in names(temp) if n != "time"]
     return count(standard) == 8760 && !any(isnan, Matrix{Float64}(temp[rows, zones]))
 end
+
+"""The years of which `temp` has all 8,760 standard hours, with no NaN (`has_full_year`)."""
+complete_years(temp::AbstractDataFrame) = [y for y in sort(unique(year.(temp.time))) if has_full_year(temp, y)]

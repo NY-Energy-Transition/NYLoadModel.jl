@@ -181,6 +181,15 @@ end
         @test !M.has_full_year(temp, 2016)
         @test !M.has_full_year(temp[1:end-1, :], 2016)
     end
+
+    @testset "complete_years" begin
+        # a record that starts an hour into 1980, as acorn-julia's TGW files do, and ends at 1982's first hour
+        t = collect(DateTime(1980, 1, 1, 1):Hour(1):DateTime(1982, 1, 1))
+        temp = DataFrame("time" => t, "A" => ones(length(t)))
+        @test M.complete_years(temp) == [1981]
+        temp.A[findfirst(==(DateTime(1981, 7, 1)), t)] = NaN
+        @test isempty(M.complete_years(temp))
+    end
 end
 
 include("readers.jl")

@@ -7,7 +7,7 @@ from . import allocation, levels as lv, sienna
 from .baseline import BaselineModel
 from .buildings import SectorModel
 from .timefeatures import SIENNA_YEAR, standard_hours
-from .weather import has_full_year, read_zonal_temperature
+from .weather import complete_years, has_full_year, read_zonal_temperature
 
 
 def build(temperature, years, series_dir, config_dir=None, baseline: BaselineModel = None,
@@ -16,6 +16,8 @@ def build(temperature, years, series_dir, config_dir=None, baseline: BaselineMod
     """Write load_<component>_<year>.csv for each weather year and, if config_dir is given, the configs.
 
     temperature: path to a zonal temperature file (weather.read_zonal_temperature) or a wide frame.
+    years: the weather years to build, or None for every year the temperature covers completely
+    (weather.complete_years).
     sectors: {"resstock": SectorModel, "comstock": SectorModel}; sector_levels: {name: level Series by zone}.
     calendar_year: day of week and holidays come from this year (default 2019, sienna_ny's calendar); None uses
     each weather year's own calendar.
@@ -29,6 +31,8 @@ def build(temperature, years, series_dir, config_dir=None, baseline: BaselineMod
     missing = set(sectors) - set(sector_levels)
     if missing:
         raise ValueError(f"no electrification level for {sorted(missing)}")
+    if years is None:
+        years = complete_years(temp)
     rows, energy = [], {}
     for y in years:
         if not has_full_year(temp, y):
