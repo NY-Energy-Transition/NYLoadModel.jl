@@ -2,7 +2,7 @@
 
 julia_version = "1.12.5"
 manifest_format = "2.0"
-project_hash = "30f27bb9256a23315bb899ec44720df49054c38d"
+project_hash = "198bdae46c116b410b0506c930f4b0f48b493431"
 
 [[deps.ADTypes]]
 deps = ["PrecompileTools"]
@@ -1111,7 +1111,7 @@ version = "0.9.62"
     cuDNN = "02a925ec-e4fe-4b08-9a7e-0d78e3d38ccd"
 
 [[deps.NYLoadModel]]
-deps = ["ArgParse", "CSV", "DataFrames", "Dates", "Downloads", "JSON", "LinearAlgebra", "Lux", "Optimisers", "Parquet2", "Random", "Statistics", "TimeZones", "URIs", "XLSX", "ZipArchives", "Zygote"]
+deps = ["ArgParse", "CSV", "DataFrames", "Dates", "Downloads", "JSON", "LinearAlgebra", "Lux", "Optimisers", "Parquet2", "Printf", "Random", "Statistics", "TimeZones", "URIs", "XLSX", "ZipArchives", "Zygote"]
 path = "."
 uuid = "4da900ca-dbe3-49b8-9439-1d84cc7f998c"
 version = "0.1.0"

@@ -33,6 +33,10 @@ dates:
   (2026-12-09).
 - Zonal load from NYISO's measurements rather than GenX's (2026-12-09): "I'd rather stick with NYISO's measured load
   data than GenX's." GenX's zonal demand follows population (see "Comparison with the GenX case's demand").
+- Commercial electrification by heat pumps alone, ComStock upgrades 1 and 8 together, in place of upgrade 32
+  (2026-12-13; see "Commercial heat pumps").
+- Levels set to match GenX's energy rather than its peak (2026-12-13): "I'd rather match energy than peak (some peak
+  differences are okay and might be the difference between a planning series and a "real" series)."
 
 The baseline network built from those decisions has:
 - inputs: hour and day of year (UTC); each zone's temperature and its mean over the previous 24 hours; day of week
@@ -45,15 +49,17 @@ The baseline network built from those decisions has:
 
 The building networks have:
 - default upgrades ResStock 2024 release 2 upgrade 1 (ENERGY STAR air-source heat pump with electric backup) and
-  ComStock 2024 release 1 upgrade 32 (NREL's Package 5: variable-speed heat pump rooftop units or heat pump boilers,
-  with economizer, demand-controlled ventilation and energy recovery);
-- a target equal to the upgrade's electricity increase over the baseline stock, summed over building types: the load
-  added at full adoption;
+  ComStock 2024 release 1 upgrades 1 and 8 together (variable-speed heat pump rooftop units with electric backup, and
+  heat pump boilers with electric backup; "Commercial heat pumps" below). Until 2026-12-13 the ComStock default was
+  upgrade 32 (NREL's Package 5: the same heat pumps with economizer, demand-controlled ventilation and energy
+  recovery);
+- a target equal to the electricity increase of the sector's upgrades over the baseline stock, summed over building
+  types and upgrades: the load added at full adoption;
 - an electrification level for each sector, either built into the series, where it can differ by zone and
   sienna_ny's `load_scaling` is 1.0 for these components, or set as sienna_ny's `load_scaling`, one level for all
   zones, with the series written at full adoption.
 
-Upgrade 32 replaces acorn-julia's default, upgrade 31 (NREL's Package 4: wall and roof insulation, new windows, LED
+Upgrade 32 replaced acorn-julia's default, upgrade 31 (NREL's Package 4: wall and roof insulation, new windows, LED
 lighting, and the same heat pump rooftop units or boilers, without economizer, demand-controlled ventilation or energy
 recovery). sienna_ny's shipped 1983 residential series (`time_series/historical/load_resstock_1983.csv`) adds 52.4 TWh
 before `load_scaling`, close to the 56.3 TWh that ResStock upgrade 1 adds at full adoption in the same weather year,
@@ -174,6 +180,7 @@ configs:
 | Residential, ResStock upgrade 1, 2018 | 14.6 | 7.8 | 11.7 | 1.4 | 5.9 | 7.6 | 8.9 | 2.7 | 2.7 | 19.1 | 17.7 |
 | Commercial, `test_run` | 8.6 | 5.0 | 9.1 | 1.6 | 6.0 | 8.1 | 7.0 | 7.0 | 11.4 | 31.9 | 4.4 |
 | Commercial, ComStock upgrade 32, Jan, Feb and Dec 2018 | 11.3 | 8.2 | 10.2 | 0.3 | 6.1 | 8.7 | 6.5 | 2.3 | 2.3 | 30.8 | 13.3 |
+| Commercial, ComStock upgrades 1 and 8, Jan, Feb and Dec 2018 | 10.5 | 7.7 | 10.3 | 0.5 | 5.9 | 8.6 | 6.5 | 2.2 | 2.2 | 33.1 | 12.4 |
 
 Zone J has 42% of New York's dwellings, 61% of them in buildings with five or more units. A dwelling there adds
 3,120 kWh on average, against 7,700-11,850 kWh in the other zones, so J has 19.1% of the residential increase.
@@ -208,6 +215,61 @@ With the networks trained on TGW temperatures (2026-12-09), the same checks give
 - ComStock upgrade 32: 2.22 TWh over 2018 against NREL's 2.39, with 19.1% of the annual increase in J against NREL's
   24.6%;
 - ComStock upgrade 31: -2.00 TWh over 2018 against NREL's -1.52.
+
+## Commercial heat pumps
+
+On 2026-12-13 Vivek chose heat pumps alone for commercial electrification, without the ventilation measures of
+upgrade 32. ComStock 2024 release 1 has no one upgrade that puts heat pumps, and nothing else, in both rooftop units
+and boiler systems, so the default is upgrades 1 and 8 together. Shares are by NREL's sample weights, with shares of
+floor area in parentheses:
+- upgrade 1, variable-speed heat pump rooftop units with electric backup, applies to buildings with packaged
+  single-zone air conditioners and a gas or electric heating coil: 10,273 of the 19,566 NYISO sample buildings, 43%
+  of the stock (28%);
+- upgrade 8, heat pump boilers with electric backup, applies to buildings heated by natural gas boilers (packaged and
+  central VAV, packaged single-zone units, PTACs and fan coils): 4,001 buildings, 26% of the stock (35%).
+
+No sample building takes both, so their increases can be summed. The other 31% of the stock (37%) takes neither. By
+heating fuel, these buildings use electricity (11.7%, including packaged VAV with gas heat and electric reheat, which
+ComStock classes as electrically heated), natural gas in furnaces, PTACs and unit heaters (8.9%), fuel oil (7.0%,
+mostly in boilers), district heat (2.9%) and propane (0.4%). Upgrade 32 applies to 16,813 buildings, 2,540 of which
+take neither upgrade 1 nor upgrade 8.
+
+The table gives each upgrade's increase in 2018 weather, in TWh: the annual and January, February and December totals
+from NREL's NYISO aggregates, and the end uses from New York's annual results. The other end uses are pumps and, in
+upgrade 32, heat recovery.
+
+| Upgrade | Annual | Jan, Feb and Dec | Heating | Cooling | Fans | Other |
+|---|---|---|---|---|---|---|
+| 1 | 0.11 | 1.07 | 1.89 | -0.77 | -1.02 | 0.00 |
+| 8 | 4.62 | 2.60 | 4.51 | 0.00 | 0.01 | 0.11 |
+| 1 and 8 | 4.73 | 3.67 | 6.39 | -0.77 | -1.01 | 0.12 |
+| 32 | 2.39 | 2.48 | 4.54 | -1.68 | -1.07 | 0.59 |
+
+Upgrade 1's heat pumps, which NREL models with variable-speed compressors and fans, replace rooftop air conditioners
+and use less electricity than those air conditioners for cooling and for fans; over the year these savings nearly
+cancel the upgrade's added heating. Upgrade 32's ventilation measures cut heating and cooling loads: it adds 1.85 TWh
+less heating than upgrades 1 and 8 and saves 0.92 TWh more in cooling. An electrification level multiplies the
+network's output, so with upgrade 32 it also scaled the savings of the ventilation measures.
+
+The network for upgrades 1 and 8, trained on TGW temperatures on 2026-12-13 (three seeds, validation R² 0.959 to
+0.965), adds 4.69 TWh over 2018 at full adoption against NREL's 4.73, and gives zone J 29.4% of the annual increase
+against NREL's 33.2%. The table compares it with the upgrade 32 network trained on TGW on 2026-12-09, statewide at
+full adoption in TGW's historical weather.
+
+| Network | Year | Annual, TWh | Jan, Feb and Dec, TWh | Jun-Aug, TWh | Peak, GW |
+|---|---|---|---|---|---|
+| Upgrades 1 and 8 | 2012 | 3.12 | 2.83 | -0.74 | 6.99 |
+| Upgrades 1 and 8 | 1983 | 4.53 | 3.93 | -0.72 | 8.99 |
+| Upgrade 32 | 2012 | 1.24 | 1.89 | -1.13 | 4.82 |
+| Upgrade 32 | 1983 | 2.29 | 2.67 | -1.08 | 6.41 |
+
+In NREL's Electrification Futures Study profiles (High electrification, Moderate technology advancement, 2012 weather;
+DOI 10.7799/1593122), New York's commercial space heating and cooling load rises by 4.97 TWh from 2018 to 2040. It
+rises by 3.45 TWh in January, February and December and falls by 0.65 TWh from June to August, and its hourly
+increase peaks at 5.98 GW. Commercial water heating, which neither network models (open item 3), rises by 0.65 TWh.
+EFS's annual increase in space heating and cooling is 1.6 times the full-adoption increase of upgrades 1 and 8 in 2012
+and 4.0 times that of upgrade 32. In 2012, the daily energy of each network has a correlation of 0.91 with EFS's
+increase in space heating and cooling.
 
 ## Comparison with the GenX case's demand
 
@@ -294,20 +356,22 @@ The GenX case's neighbor zones are NENG_Rest (all of ISO-NE), PJM_East (IPM regi
    targets: the EFS added energy for residential and commercial heating and cooling in New York as a whole (not by
    zone, since GenX's zonal demand follows population), from the PowerGenome inputs of the v15 Current Policy case,
    calibrated in the 2012 weather year. The EFS subsector data would also show which end uses make up the 27 TWh of
-   GenX's added demand that has no heating slope.
+   GenX's added demand that has no heating slope. Vivek (2026-12-13) prefers matching energy to matching peak; the
+   commercial comparison with EFS is in "Commercial heat pumps".
 3. Water heating is not modeled. ResStock upgrade 11 (heat pump with electric backup, light-touch envelope and full
    appliance electrification with efficiency) reports the hot-water electricity change as its own column, and could
    supply a third component with its own level.
-4. One network for every zone. All zones of a sector share one network and differ only by their scale and
-   temperature, so zone J's buildings respond to temperature like New York's building stock as a whole. The ComStock
-   upgrade 32 network gives zone J 12.5% of the annual increase in 2018 when trained on airport temperatures and
-   19.1% when trained on TGW, against NREL's 24.6%. NREL publishes each sample building's
-   15-minute series (`timeseries_individual_buildings/by_state/upgrade=<n>/state=NY/`, about 3 MB a building), from
-   which a target for each zone could be built and the zone added to the networks' inputs.
+4. One network for every zone. All zones of a sector share one network and differ only by their scale and temperature,
+   so zone J's buildings respond to temperature like New York's building stock as a whole. The ComStock upgrade 32
+   network gives zone J 12.5% of the annual increase in 2018 when trained on airport temperatures and 19.1% when trained
+   on TGW, against NREL's 24.6%; the upgrades 1 and 8 network, trained on TGW, gives 29.4% against 33.2%. NREL publishes
+   each sample building's 15-minute series (`timeseries_individual_buildings/by_state/upgrade=<n>/state=NY/`, about 3 MB
+   a building), from which a target for each zone could be built and the zone added to the networks' inputs.
 5. Releasing the networks trained on TGW. All four networks were trained on Hopper (2026-12-09) with
    `scripts/hopper/prepare.sh` and `scripts/hopper/train_tgw.sbatch`, on acorn-julia's
-   `zonal_T2C_historical_1980_2019.csv`. The model files are not committed, and where to archive them has not been
-   decided.
+   `zonal_T2C_historical_1980_2019.csv`. The network for ComStock upgrades 1 and 8 was trained locally on 2026-12-13
+   with the Julia `train-buildings` command on the same file. The model files are not committed, and where to archive
+   them has not been decided.
 6. NREL releases. OEDI's READMEs mark both training releases superseded: ResStock 2024 release 2 by
    `2025/resstock_amy2018_release_1` and ComStock 2024 release 1 by `2024/comstock_amy2018_release_2` (read
    2026-12-08). Whether to retrain on them is open.
