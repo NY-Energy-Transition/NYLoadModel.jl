@@ -76,6 +76,13 @@ function cli_settings(; testing::Bool=false)
         "build"
             help = "write sienna_ny load series and configs for weather years"
             action = :command
+        "train-region"
+            help = "train a neighboring region's network (ISONE, IESO or PJM) on its total load and the " *
+                   "population-weighted temperature of its zones"
+            action = :command
+        "region-series"
+            help = "write the neighboring regions' load series for weather years, one file a year"
+            action = :command
     end
     for (cmd, dir, years_help) in [("download-nyiso", "--zip-dir", "e.g. 2002-2019"),
                                    ("download-isone", "--raw-dir", "e.g. 2017-2019"),
@@ -212,6 +219,49 @@ function cli_settings(; testing::Bool=false)
             arg_type = Int
             help = "baseline network's year input (default: last training year)"
     end
+    @add_arg_table! s["train-region"] begin
+        "--region"
+            required = true
+            range_tester = in(keys(REGIONS))
+            help = "ISONE, IESO or PJM"
+        "--load"
+            required = true
+            help = "hourly load from download-isone (ISONE), download-ieso --kind ontario (IESO) or " *
+                   "download-ferc714 (PJM)"
+        "--temperature"
+            required = true
+            help = "zone temperatures from neighbor-temperature (T2_zones_<experiment>.parquet)"
+        "--years"
+            help = "training years (default: ISONE 2004-2019, IESO 2003-2019, PJM 2014,2016-2019)"
+        "--seeds"
+            arg_type = Int
+            default = length(SEEDS)
+            help = "number of networks, trained from seeds 0, 1, ..."
+        "--out"
+            required = true
+            help = "model file (.network.json)"
+    end
+    @add_arg_table! s["region-series"] begin
+        "--temperature"
+            required = true
+            help = "zone temperatures from neighbor-temperature (T2_zones_<experiment>.parquet)"
+        "--model"
+            nargs = '+'
+            required = true
+            help = "one or more region networks (.network.json), whose columns are written in this order"
+        "--years"
+            required = true
+            help = "e.g. 1982-2019, or all: every year the temperature file covers completely"
+        "--out-dir"
+            required = true
+            help = "folder for neighbor_load_<year>.csv"
+        "--calendar-year"
+            default = string(SIENNA_YEAR)
+            help = "year whose days of week and holidays are used; 'own' for each weather year's own"
+        "--network-year"
+            arg_type = Int
+            help = "the networks' year input (default: each network's last training year)"
+    end
     return s
 end
 
@@ -303,6 +353,26 @@ function run_command(args::AbstractVector{<:AbstractString}; testing::Bool=false
                         calendar_year=a["calendar-year"] == "own" ? nothing : parse(Int, a["calendar-year"]),
                         baseline_year=a["baseline-year"])
         stats = combine(groupby(summary, "component"; sort=false), nrow => "years",
+                        "twh" => (x -> round(mean(x); digits=1)) => "twh_mean",
+                        "twh" => (x -> round(minimum(x); digits=1)) => "twh_min",
+                        "twh" => (x -> round(maximum(x); digits=1)) => "twh_max",
+                        "peak_mw" => (x -> round(mean(x); digits=0)) => "peak_mw_mean",
+                        "peak_mw" => (x -> round(maximum(x); digits=0)) => "peak_mw_max")
+        show(stdout, MIME("text/plain"), stats; summary=false, eltypes=false)
+        println()
+    elseif cmd == "train-region"
+        m = fit_region(read_load(a["load"]), read_zone_temperatures(a["temperature"]), a["region"];
+                       years=a["years"] === nothing ? nothing : years_arg(a["years"]), seeds=0:(a["seeds"] - 1))
+        save_model(a["out"], m)
+        println("wrote $(a["out"])")
+    elseif cmd == "region-series"
+        models = BaselineModel[load_model(p) for p in a["model"]]
+        summary = write_region_series(models, read_zone_temperatures(a["temperature"]),
+                                      a["years"] == "all" ? nothing : years_arg(a["years"]), a["out-dir"];
+                                      calendar_year=a["calendar-year"] == "own" ? nothing :
+                                                    parse(Int, a["calendar-year"]),
+                                      year=a["network-year"])
+        stats = combine(groupby(summary, "region"; sort=false), nrow => "years",
                         "twh" => (x -> round(mean(x); digits=1)) => "twh_mean",
                         "twh" => (x -> round(minimum(x); digits=1)) => "twh_min",
                         "twh" => (x -> round(maximum(x); digits=1)) => "twh_max",
