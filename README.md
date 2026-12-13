@@ -423,6 +423,20 @@ energy and peak load that each network predicts in each weather year of the temp
 (1981-2019 for the historical file), with `scripts/hopper/check_tgw.py`. All outputs go to `models/tgw/`. The
 comments at the top of `train_tgw.sbatch` list its outputs and the environment variables that change its defaults.
 
+After `train_tgw.sbatch`, `scripts/hopper/build_tgw.sbatch` writes sienna_ny's load series for every TGW
+experiment from those networks. It takes the folder that holds acorn-julia's `zonal_T2C_<experiment>.csv` files, one
+per experiment:
+
+```
+sbatch scripts/hopper/build_tgw.sbatch <zonal temperature directory>
+```
+
+For each experiment it writes every year the file covers completely (`build --years all`) to
+`models/tgw/series/<experiment>/`. The residential and commercial series are at full adoption, so a run sets the
+electrification level with sienna_ny's `load_scaling`. From the historical file the script also writes the bus
+participation files to `models/tgw/series/config/`. Each experiment takes about 40 seconds on a laptop. The comments
+at the top of the script list the environment variables that change its defaults.
+
 `scripts/hopper/extract_tgw_cells.sbatch` reads hourly 2 m temperature from each of the nine TGW experiments at the
 grid cells in `src/ny_load_model/data/neighbor_weights.csv`: those nearest the centers of population of the
 counties in ISO-NE's load zones and PJM's transmission zones, and Ontario's places of more than 15,000 people.
