@@ -41,15 +41,40 @@ county_buses() = package_table("county_buses.csv")
 """
     shipped_county_increase(stock, upgrade=nothing)
 
-The shipped county table for one upgrade: county, annual_mwh, heating_mwh, winter_mwh.
+The shipped county table for an upgrade or, for several upgrades (`upgrade_list`), the sum of their tables. Columns:
+county, annual_mwh, heating_mwh, winter_mwh.
 """
 function shipped_county_increase(stock::AbstractString, upgrade=nothing)
-    upgrade = upgrade === nothing ? DEFAULT_UPGRADE[stock] : Int(upgrade)
-    t = package_table("county_increase.csv")
-    t = t[(t.stock .== stock) .& (t.upgrade .== upgrade), :]
-    nrow(t) == 0 && throw(KeyError("no county table for $stock upgrade $upgrade: add it with " *
-                                   "python/scripts/make_county_increase.py"))
-    return select(t, Not(["stock", "upgrade"]))
+    upgrades = upgrade_list(stock, upgrade)
+    all_rows = package_table("county_increase.csv")
+    parts = map(upgrades) do u
+        t = all_rows[(all_rows.stock .== stock) .& (all_rows.upgrade .== u), :]
+        nrow(t) == 0 && throw(KeyError("no county table for $stock upgrade $u: add it with the county-increase " *
+                                       "command"))
+        select(t, Not(["stock", "upgrade"]))
+    end
+    length(parts) == 1 && return only(parts)
+    add(x) = all(ismissing, x) ? missing : sum(skipmissing(x))
+    return combine(groupby(vcat(parts...), "county"; sort=true), "annual_mwh" => add => "annual_mwh",
+                   "heating_mwh" => add => "heating_mwh", "winter_mwh" => add => "winter_mwh")
+end
+
+"""
+    update_county_table(path, stock, upgrade, t)
+
+Replace the rows of `stock` and `upgrade` in the county table at `path` with `t` (from `county_increase`), written
+with one decimal as python/scripts/make_county_increase.py writes them; the other rows are left as they are.
+"""
+function update_county_table(path, stock::AbstractString, upgrade::Integer, t::AbstractDataFrame)
+    header = "stock,upgrade,county,annual_mwh,heating_mwh,winter_mwh"
+    lines = isfile(path) ? readlines(path) : [header]
+    first(lines) == header || throw(ArgumentError("$path: expected the header $header"))
+    keep = filter(l -> !startswith(l, "$stock,$upgrade,"), lines[2:end])
+    fmt(x) = ismissing(x) || isnan(x) ? "" : @sprintf("%.1f", x)
+    new = ["$stock,$upgrade,$(r.county),$(fmt(r.annual_mwh)),$(fmt(r.heating_mwh)),$(fmt(r.winter_mwh))"
+           for r in eachrow(t)]
+    write(path, join([header; keep; new], "\n") * "\n")
+    return path
 end
 
 target_months(stock) = TARGET_MONTHS[stock]
@@ -74,7 +99,8 @@ function zone_target(stock::AbstractString, upgrade=nothing)
     b = bus_target(stock, upgrade)
     z = Dict(zone => sum(b.mwh[b.zone .== zone]; init=0.0) for zone in ZONES)
     bad = [zone for zone in ZONES if z[zone] <= 0]
-    isempty(bad) || throw(ArgumentError("$stock upgrade $upgrade: no added load over the target period in zones $bad"))
+    isempty(bad) || throw(ArgumentError("$stock upgrade $(upgrade_label(upgrade_list(stock, upgrade))): no added " *
+                                        "load over the target period in zones $bad"))
     return z
 end
 

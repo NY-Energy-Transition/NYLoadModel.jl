@@ -26,7 +26,7 @@ end
 
 baseline_toy() = N.BaselineModel(copy(N.ZONES), toy_ensemble(N.baseline_feature_names(), N.ZONES), [2014, 2015],
                                  N.NY_TZ, "US")
-sector_toy() = N.SectorModel("resstock", 1, Dict(z => 1 / 11 for z in N.ZONES),
+sector_toy() = N.SectorModel("resstock", [1], Dict(z => 1 / 11 for z in N.ZONES),
                              Dict(z => 1.0 + 0.1k for (k, z) in enumerate(N.ZONES)),
                              toy_ensemble(N.building_feature_names(), ["y"]), Dict{String, Any}())
 
@@ -68,6 +68,20 @@ sector_toy() = N.SectorModel("resstock", 1, Dict(z => 1 / 11 for z in N.ZONES),
                                  [2019], N.NY_TZ, "ON")
         again = N.load_model(N.save_model(joinpath(dir, "r.network.json"), region))
         @test again.zones == ["ME", "NH"] && again.holidays == "ON"
+        s = sector_toy()
+        both = N.SectorModel("comstock", [1, 8], s.zone_shares, s.zone_scale, s.ensemble, s.info)
+        path = N.save_model(joinpath(dir, "c.network.json"), both)
+        @test N.load_model(path).upgrade == [1, 8]
+        d = N.JSON.parsefile(path)                                  # files written before 2026-12-13 hold one number
+        d["upgrade"] = 32
+        write(path, N.JSON.json(d))
+        @test N.load_model(path).upgrade == [32]
+    end
+
+    @testset "upgrade lists" begin
+        @test N.upgrade_list("comstock") == [1, 8] && N.upgrade_list("resstock", nothing) == [1]
+        @test N.upgrade_list("comstock", 31) == [31] && N.upgrade_list("comstock", "8, 1") == [1, 8]
+        @test N.upgrade_list("comstock", [8, 1, 8]) == [1, 8] && N.upgrade_label([1, 8]) == "1+8"
     end
 
     @testset "sector model: zones differ only by their scale in the same weather" begin
@@ -128,7 +142,7 @@ end
         @test ours.participation_factor ≈ ref.participation_factor
     end
 
-    for (stock, upgrade) in [("resstock", nothing), ("comstock", nothing), ("comstock", 31)]
+    for (stock, upgrade) in [("resstock", nothing), ("comstock", nothing), ("comstock", 31), ("comstock", 32)]
         @testset "participation and shares: $stock $upgrade" begin
             p = N.sector_participation(stock, upgrade)
             sums = combine(groupby(p, "zone"), "participation_factor" => sum => "s")
@@ -150,8 +164,15 @@ end
         @test Set(cb.zone[cb.county .== "Westchester"]) == Set(["H", "I"])
         @test issubset(N.shipped_county_increase("resstock").county, cb.county)
         # New York totals against the NYISO hourly aggregates (TWh, 2018): ResStock upgrade 1 58.431; ComStock upgrade
-        # 32 2.385 (Jan, Feb and Dec: 2.481), upgrade 31 -1.521 (1.630)
+        # 32 2.385 (Jan, Feb and Dec: 2.481), upgrade 31 -1.521 (1.630), upgrade 1 0.106 (1.073), upgrade 8 4.625
+        # (2.597), upgrades 1 and 8 together 4.731 (3.669)
         c32, c31 = N.shipped_county_increase("comstock", 32), N.shipped_county_increase("comstock", 31)
+        c1, c8 = N.shipped_county_increase("comstock", 1), N.shipped_county_increase("comstock", 8)
+        both = N.shipped_county_increase("comstock")
+        @test both.county == c1.county == c8.county
+        @test both.annual_mwh ≈ c1.annual_mwh .+ c8.annual_mwh && both.winter_mwh ≈ c1.winter_mwh .+ c8.winter_mwh
+        @test isapprox(sum(c1.annual_mwh) / 1e6, 0.106; atol=1e-3) && isapprox(sum(c8.annual_mwh) / 1e6, 4.625; atol=1e-3)
+        @test isapprox(sum(both.winter_mwh) / 1e6, 3.669; rtol=0.01)
         @test isapprox(sum(N.shipped_county_increase("resstock", 1).annual_mwh) / 1e6, 58.431; atol=1e-3)
         @test isapprox(sum(c32.annual_mwh) / 1e6, 2.385; atol=1e-3)
         @test isapprox(sum(c31.annual_mwh) / 1e6, -1.521; atol=1e-3)

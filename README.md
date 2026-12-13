@@ -13,11 +13,13 @@ ACORN's load has four components, and this package writes three of them:
 - baseline: electricity use at the level of the last training year (2019 with the commands below), from neural
   networks trained on NYISO's historical zonal load and zonal temperature;
 - residential and commercial: the electricity that an NREL upgrade adds, from networks trained on NREL's ResStock
-  and ComStock load profiles, times an electrification level for each zone. An upgrade is a set of measures applied
-  to every modeled building; the defaults are ResStock upgrade 1 and ComStock upgrade 32;
+  and ComStock load profiles, times an electrification level for each zone. An upgrade is a set of measures that
+  NREL applies to each modeled building that can take it; the defaults are ResStock upgrade 1 and ComStock upgrades 1
+  and 8 together;
 - EV: not yet included. An ACORN run keeps its own `load_ev` files.
 
-An electrification level of 1 is full adoption: every building in the NYISO region takes the upgrade. The level is
+An electrification level of 1 is full adoption: every building in the NYISO region takes the upgrades that apply to
+it. The level is
 set in one of two places:
 - in the series: `build` multiplies each zone's full-adoption load by the zone's level. The levels are given
   directly, or calibrated so that the upgrade adds a target annual energy (TWh) in one weather year, such as the
@@ -58,8 +60,9 @@ are listed here; `docs/design.md` gives the evidence, and marks the choices that
   New York clock time, which switches to daylight saving time from March to November, and assigns each step to the
   hour it starts in. Its hours therefore run 15 minutes early all year, and another hour early from March to
   November.
-- The default commercial upgrade is ComStock 32 (heat pumps with ventilation measures) instead of acorn-julia's 31,
-  which also includes lighting and envelope measures whose savings offset part of its heat pumps' added load.
+- The default commercial upgrades are ComStock 1 and 8 together (heat pump rooftop units and heat pump boilers, with
+  no other measures) instead of acorn-julia's 31, which also includes lighting and envelope measures whose savings
+  offset part of its heat pumps' added load.
 - The electrification level is a multiplier for each sector, built into the series (where it can differ by zone) or
   set as ACORN's `load_scaling` on series written at full adoption. acorn-julia's runs
   scale ResStock to half of a GenX case's peak load and apply the same factor to ComStock
@@ -67,8 +70,8 @@ are listed here; `docs/design.md` gives the evidence, and marks the choices that
 - Day of week and holidays come from one calendar for every weather year: 2019 by default, because ACORN labels
   every weather year's series with 2019 dates.
 - The county tables behind the zone shares and bus participation factors are shipped (`src/data/`), so the package
-  needs no geopandas or shapefiles. `python/scripts/make_county_increase.py` and `python/scripts/make_county_buses.py`
-  rebuild them.
+  needs no geopandas or shapefiles. The `county-increase` command adds or replaces one upgrade's rows of the county
+  increase table (`county_increase.csv`), and `python/scripts/make_county_buses.py` rebuilds the bus table.
 
 ## Journal reference
 
@@ -87,8 +90,11 @@ month. `download-nyiso` downloads each month from
 The building networks are trained on NREL's End-Use Load Profiles for the U.S. Building Stock in 2018 weather, from
 the Open Energy Data Initiative (OEDI). The residential network uses ResStock 2024 release 2
 (`2024/resstock_amy2018_release_2`), upgrade 1 (ENERGY STAR air-source heat pump with electric backup). The
-commercial network uses ComStock 2024 release 1 (`2024/comstock_amy2018_release_1`), upgrade 32 by default or upgrade
-31. The package reads two kinds of files from each release:
+commercial network uses ComStock 2024 release 1 (`2024/comstock_amy2018_release_1`), by default upgrades 1 and 8
+together: variable-speed heat pump rooftop units with electric backup (upgrade 1) and heat pump boilers with electric
+backup (upgrade 8). The two apply to different buildings, so the network trains on the sum of their increases.
+`--upgrade` takes another upgrade, such as 31 or 32, or several joined by commas, whose increases are summed (right
+only when no building takes more than one). The package reads two kinds of files from each release:
 
 ```
 https://oedi-data-lake.s3.amazonaws.com/nrel-pds-building-stock/end-use-load-profiles-for-us-building-stock/<release>/
@@ -97,9 +103,12 @@ https://oedi-data-lake.s3.amazonaws.com/nrel-pds-building-stock/end-use-load-pro
 ```
 
 The aggregates are 15-minute load profiles summed over the NYISO region for each building type, which
-`train-buildings` trains on. The annual results are New York's per-building results, from which
-`python/scripts/make_county_increase.py` builds the shipped county table, `county_increase.csv` (from files downloaded
-on 2026-12-09). For ComStock, the script also reads the baseline file
+`train-buildings` trains on. The annual results are New York's per-building results, from which the `county-increase`
+command builds one upgrade's rows of the shipped county table, `county_increase.csv`. The rows of ResStock upgrade 1
+and ComStock upgrades 31 and 32 were built by `python/scripts/make_county_increase.py` from files downloaded on
+2026-12-09. Those of ComStock upgrades 1 and 8 were built by `county-increase` from upgrade files downloaded on
+2026-12-13 and the baseline file of 2026-12-09; `county-increase` gives the same rows for upgrade 32 as the script.
+For ComStock, the script and the command also read the baseline file
 (`NY_baseline_metadata_and_annual_results.parquet`), because the table's January, February and December increase is the
 upgrade's monthly consumption minus the baseline's. The OEDI READMEs of both releases give the DOI of the dataset:
 
@@ -325,13 +334,15 @@ julia --project=. -m NYLoadModel train-baseline --load data/nyiso/load.parquet \
     --temperature zonal_T2C_historical_1980_2019.csv --out models/baseline.network.json
 
 # building networks (NREL NYISO aggregates, 2018 weather; downloads to the cache on first use). Each zone's 2018
-# total comes from the shipped county table, which holds ResStock upgrade 1 and ComStock upgrades 31 and 32. For
-# another upgrade, rerun python/scripts/make_county_increase.py with every upgrade the table should keep, since it
-# rewrites the table with only those given
+# total comes from the shipped county table, which holds ResStock upgrade 1 and ComStock upgrades 1, 8, 31 and 32
 julia --project=. -m NYLoadModel train-buildings --stock resstock --cache-dir data/nrel \
     --temperature zonal_T2C_historical_1980_2019.csv --out models/resstock_up01.network.json
 julia --project=. -m NYLoadModel train-buildings --stock comstock --cache-dir data/nrel \
-    --temperature zonal_T2C_historical_1980_2019.csv --out models/comstock_up32.network.json
+    --temperature zonal_T2C_historical_1980_2019.csv --out models/comstock_up01_08.network.json
+
+# another upgrade: before training it, add its rows to the county table (downloads New York's annual results)
+julia --project=. -m NYLoadModel county-increase --stock comstock --upgrade <n> --cache-dir data/nrel \
+    --table src/data/county_increase.csv
 
 # levels that make the upgrade add a target energy in one weather year
 # (TWh: one statewide number, or a CSV with columns zone and twh)
@@ -344,7 +355,7 @@ julia --project=. -m NYLoadModel build --temperature zonal_T2C_historical_1980_2
     --series-dir time_series/historical --config-dir runs/<run>/config/load \
     --baseline-model models/baseline.network.json \
     --resstock-model models/resstock_up01.network.json --resstock-level levels_res.csv \
-    --comstock-model models/comstock_up32.network.json --comstock-level 0.1
+    --comstock-model models/comstock_up01_08.network.json --comstock-level 0.1
 ```
 
 `build` also writes `load_summary.csv` (annual energy and peak by year and component) to the series directory.
