@@ -260,24 +260,19 @@ The GenX case's neighbor zones are NENG_Rest (all of ISO-NE), PJM_East (IPM regi
   the lab, to check the public series below, and this repository, which is public, gives no figures computed from
   it. Zones joined PJM at different times (ComEd 1 May 2004; AEP and Dayton 1 October 2004; Duquesne 1 January
   2005; Dominion 1 May 2005; ATSI 1 June 2011; DEOK 1 January 2012; EKPC 1 June 2013, per the Independent Market
-  Monitor's 2019 State of the Market report, Appendix A), and in Data Miner each of these zones' data starts on its
-  date.
-- PJM, Data Miner's data: the feed's zone labels change over the years (the load area AE, zone AECO, is labeled AEP
-  in 2002 and CNCT in 2003-2014; DPL is labeled CNCT in 2003-2014; JC, ME and PN, zones JCPL, METED and PENELEC,
-  are labeled GPU through 2014), so `pjm.prepare` assigns rows to zones by load area. The zones' load areas and
-  OVEC's add up to PJM's RTO total. APS and RECO read 0 MW until the dates PJM gives for their joining, 1 April and
-  1 March 2002 (PJM Load Forecast Report, January 2019), and ATSI reads 0 MW in its first hour; `prepare` treats
-  these hours as missing.
+  Monitor's 2019 State of the Market report, Appendix A).
+- PJM, Data Miner's data: `pjm.prepare` assigns rows to zones by load area, not by the feed's zone labels, and treats
+  as missing the hours before APS and RECO joined PJM (1 April and 1 March 2002, per PJM's Load Forecast Report of
+  January 2019) and ATSI's first hour.
 - PJM, public total: `ferc714.py` reads PJM's hourly demand from FERC Form 714 as PUDL publishes it (release
   v2026.12.0, Creative Commons Attribution 4.0, which requires attribution). PUDL converts the hours to UTC as
   Eastern Standard Time, but from 2016 PJM's hours are in prevailing Eastern time: in July 2016 and July 2017
   PUDL's hours match EIA-930's PJM demand best when moved one hour earlier, and in January 2017 as they are.
-  `prepare` reads them that way. The series then matches the sum of Data Miner's 20 zones (checked inside the lab),
-  apart from May 2018 and OVEC's load from 1 December 2018, when OVEC joined PJM. In January to May 2015 the monthly
-  totals are 6% to 21% below the same months of 2014 and 2016, and October 2015 is also low, so 2015 is not used.
-  PJM's total grows from 694.6 TWh in 2006 to 791.1 TWh in 2013 as zones join, and is 787.2 TWh in 2019. EIA-930's
-  PJM demand, public from July 2015, has the right hours, but in 2016-2019 it is on average 1.6 GW (1.8%) higher
-  than FERC's series, and the difference ranges from about 0.2 to 5 GW (1st to 99th percentile).
+  `prepare` reads them that way. The series was also checked against Data Miner's zones inside the lab. In January to
+  May 2015 the monthly totals are 6% to 21% below the same months of 2014 and 2016, and October 2015 is also low, so
+  2015 is not used. PJM's total grows from 694.6 TWh in 2006 to 791.1 TWh in 2013 as zones join, and is 787.2 TWh in
+  2019. EIA-930's PJM demand, public from July 2015, has the right hours, but in 2016-2019 it is on average 1.6 GW
+  (1.8%) higher than FERC's series, and the difference ranges from about 0.2 to 5 GW (1st to 99th percentile).
 - Temperature: each zone's temperature is the population-weighted mean of TGW's hourly 2 m temperature at the cells
   in `neighbor_weights.csv` (`weather.zone_temperature`). Vivek (2026-12-09) chose county populations as weights.
   Each US county's temperature is taken at the TGW cell nearest its 2010 center of population. ISO-NE defines its
@@ -331,15 +326,16 @@ The GenX case's neighbor zones are NENG_Rest (all of ISO-NE), PJM_East (IPM regi
      publishing and making derivatives of the Data": it is "too expensive in perpetuity", since its fee recurs every
      year.
 
-   Proposed on 2026-12-11 and not yet decided: since the network needs only PJM's total, it would be trained on FERC
-   Form 714's public series (`ferc714.py`) for 2014 and 2016-2019, the full years after EKPC joined in June 2013
-   except 2015. Vivek (2026-12-11) asked first to train the network on both series and compare the two over the
-   historical period and TGW's projections; `python/scripts/compare_pjm_sources.py` does this, inside the lab. Neither
-   the network nor the total it predicts would be derived from Data Miner, so PJM's terms would not restrict sharing
-   them; PUDL's license requires attribution. Two other public sources are shorter. EIA-930's PJM subregions are the
-   same 20 transmission zones (codes AE, AEP, AP, ATSI, BC, CE, DAY, DEOK, DOM, DPL, DUQ, EKPC, JC, ME, PE, PEP, PL, PN,
-   PS and RECO in EIA930_Reference_Tables.xlsx), but start on 1 July 2018, only 18 months before TGW's historical run
-   ends. EIA-930's PJM total starts in July 2015 and is about 2% higher than FERC's ("Neighboring regions' load data").
+   Decided by Vivek on 2026-12-13: the PJM network in this repository is to be trained on FERC Form 714's public series
+   (`src/ferc714.jl`) for 2014 and 2016-2019, the full years after EKPC joined in June 2013 except 2015. Neither the
+   network nor the total it predicts is derived from Data Miner, so PJM's terms do not restrict sharing them; PUDL's
+   license requires attribution. The decision followed a comparison, inside the lab, of networks trained on both
+   series over the historical period and TGW's projections (`python/scripts/compare_pjm_sources.py`, which Vivek
+   asked for on 2026-12-11). Its outputs, like Data Miner's data, stay in the lab. Two other public sources of PJM's
+   load are shorter. EIA-930's PJM subregions are the same 20 transmission zones (codes AE, AEP, AP, ATSI, BC, CE, DAY,
+   DEOK, DOM, DPL, DUQ, EKPC, JC, ME, PE, PEP, PL, PN, PS and RECO in EIA930_Reference_Tables.xlsx), but start on 1 July
+   2018, only 18 months before TGW's historical run ends. EIA-930's PJM total starts in July 2015 and is about 2% higher
+   than FERC's ("Neighboring regions' load data").
 
    Still open: how PJM's load is split between PJM_East and PJM_Rest, to be settled with the scaling to GenX's
    demand. The PJM_East and PJM_Rest series can be shared only if the split uses no Data Miner data.
