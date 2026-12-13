@@ -41,3 +41,170 @@ function apply_levels(full_adoption::AbstractDataFrame, levels::AbstractDict)
     end
     return out
 end
+
+# ACORN's `load_scaling` levels for its four load components, set three ways:
+# - `target_levels`: from a target load series in one weather year, such as a GenX case's demand. The levels make the
+#   annual energy equal the target's, with the electrification split by end use as in an EFS scenario.
+# - `scenario_levels` with `RelativeToEFS`: a multiple of what an EFS scenario adds by a model year.
+# - `scenario_levels` with `Adoption`: a fraction of full adoption.
+# The keys are ACORN's: base (the baseline network at its level of 1), res, com and ev (each at full adoption at a
+# level of 1). An EV series at level 1 is taken to be full adoption: every light-duty vehicle electric.
+
+const LEVEL_KEYS = ("base", "res", "com", "ev")
+
+"""A level equal to `factor` times what an EFS scenario adds, from 2018 to its model year, in the component's end
+uses (`EFS_END_USES`), with EFS rescaled as `scenario_levels` describes."""
+struct RelativeToEFS
+    factor::Float64
+end
+
+"""A level equal to a fraction of full adoption (between 0 and 1)."""
+struct Adoption
+    fraction::Float64
+    function Adoption(fraction::Real)
+        0 <= fraction <= 1 || throw(ArgumentError("an adoption fraction must be between 0 and 1, not $fraction"))
+        return new(Float64(fraction))
+    end
+end
+
+"""
+    full_adoption_series(temp, weather_year; baseline=nothing, resstock=nothing, comstock=nothing, ev=nothing,
+                         calendar_year=SIENNA_YEAR)
+
+New York's hourly load (MW, summed over zones) of each component at a level of 1 in one weather year, as a Dict keyed
+by `LEVEL_KEYS`. The models are those `build` takes, predicted on the same calendar; `ev` is an hourly series (a
+vector, or a table whose zone columns are summed), used as given.
+"""
+function full_adoption_series(temp::AbstractDataFrame, weather_year::Integer; baseline=nothing, resstock=nothing,
+                              comstock=nothing, ev=nothing, calendar_year=SIENNA_YEAR)
+    has_full_year(temp, weather_year) ||
+        throw(ArgumentError("the temperature record does not cover all of $weather_year"))
+    times = standard_hours(weather_year)
+    statewide(load) = vec(sum(Matrix{Float64}(load[!, ZONES]); dims=2))
+    out = Dict{String, Vector{Float64}}()
+    baseline === nothing || (out["base"] = statewide(predict(baseline, temp; times, calendar_year)))
+    resstock === nothing || (out["res"] = statewide(predict(resstock, temp; times, calendar_year)))
+    comstock === nothing || (out["com"] = statewide(predict(comstock, temp; times, calendar_year)))
+    ev === nothing || (out["ev"] = ev isa AbstractVector ? Float64.(ev) :
+                                   vec(sum(Matrix{Float64}(ev[!, [c for c in ZONES if c in names(ev)]]); dims=2)))
+    return out
+end
+
+"""Annual energy (TWh) of an hourly series, scaled to 8,760 hours so that a leap year's 8,784 compare evenly."""
+annual_twh(x::AbstractVector) = sum(x) / length(x) * 8760 / 1e6
+
+function need(full, keys...)
+    missing_ = [k for k in keys if !haskey(full, k)]
+    isempty(missing_) || throw(ArgumentError("no full-adoption series for $(join(missing_, ", "))"))
+end
+
+"""The level that takes `twh` from a component with `full_twh` at full adoption, at most 1, and the energy above
+full adoption, which goes to the baseline."""
+function capped_level(twh, full_twh)
+    full_twh > 0 || throw(ArgumentError("full-adoption energy is not positive"))
+    level = max(twh, 0.0) / full_twh
+    return level <= 1 ? (level, 0.0) : (1.0, twh - full_twh)
+end
+
+"""
+    target_levels(target, full, growth)
+
+Levels that make ACORN's New York load add up to the annual energy of `target`, an hourly series (MW) in the same
+weather year as `full` (from `full_adoption_series`, with all four components). `growth` is `efs_growth` for the EFS
+scenario and model year behind the target. EFS's New York load is rescaled so that its model-year total equals the
+target's energy (the factor `scale`). Each electrification component's level is then the rescaled EFS increase in its
+end uses divided by its full-adoption energy, at most 1; energy above full adoption goes to the baseline, whose level
+makes the total equal the target.
+
+Returns `levels` (a Dict keyed by `LEVEL_KEYS`) and `table`: each component's level, energy (TWh) and peak (MW), the
+EFS increase it stands for, and the total against the target.
+"""
+function target_levels(target::AbstractVector, full::AbstractDict, growth)
+    need(full, LEVEL_KEYS...)
+    target_twh = annual_twh(target)
+    scale = target_twh / growth.total
+    levels, excess = Dict{String, Float64}(), 0.0
+    for c in ("res", "com", "ev")
+        levels[c], extra = capped_level(scale * growth.increase[c], annual_twh(full[c]))
+        excess += extra
+    end
+    rest = target_twh - sum(levels[c] * annual_twh(full[c]) for c in ("res", "com", "ev"))
+    levels["base"] = rest / annual_twh(full["base"])
+    table = level_table(levels, full, growth, scale)
+    push!(table, ("target", missing, target_twh, maximum(target), missing))
+    return (levels=levels, table=table, scale=scale, excess_twh=excess)
+end
+
+"""
+    scenario_levels(; res, com, ev, base=nothing, full=nothing, growth=nothing, scale=nothing)
+
+Levels set component by component: each of `res`, `com` and `ev` is an `Adoption` (a fraction of full adoption) or a
+`RelativeToEFS` (a multiple of what EFS adds). `base` is a number, or `nothing` for EFS's growth in every other end
+use, which needs `growth`; with no `growth`, `nothing` means 1.
+
+EFS is in 2012 weather and its New York totals are below NYISO's measured load, so EFS's energy is rescaled by
+`scale`: by default the baseline's energy in 2012 weather divided by EFS's 2018 total, which applies EFS's growth from
+2018 in proportion to the baseline. A `RelativeToEFS` level is `factor` times the rescaled increase divided by the
+component's full-adoption energy, at most 1, with the energy above full adoption going to the baseline. The baseline's
+EFS level is the rescaled EFS total of the model year, less its three electrification increases, divided by the
+baseline's energy. `full` (from `full_adoption_series`, in 2012 weather) is needed for any EFS-based level.
+
+Returns `levels` and, when `full` is given, `table` as in `target_levels`.
+"""
+function scenario_levels(; res, com, ev, base=nothing, full=nothing, growth=nothing, scale=nothing)
+    specs = Dict("res" => res, "com" => com, "ev" => ev)
+    uses_efs = any(s -> s isa RelativeToEFS, values(specs)) || (base === nothing && growth !== nothing)
+    if uses_efs
+        growth === nothing && throw(ArgumentError("a level relative to EFS needs EFS's growth (`growth`)"))
+        full === nothing && throw(ArgumentError("a level relative to EFS needs the full-adoption series (`full`)"))
+        need(full, "base", [c for (c, s) in specs if s isa RelativeToEFS]...)
+        scale === nothing && (scale = annual_twh(full["base"]) / growth.base_total)
+    end
+    levels, excess = Dict{String, Float64}(), 0.0
+    for (c, s) in specs
+        if s isa Adoption
+            levels[c] = s.fraction
+        elseif s isa RelativeToEFS
+            levels[c], extra = capped_level(s.factor * scale * growth.increase[c], annual_twh(full[c]))
+            excess += extra
+        else
+            throw(ArgumentError("$c: give an Adoption or a RelativeToEFS, not $(repr(s))"))
+        end
+    end
+    levels["base"] = if base !== nothing
+        Float64(base)
+    elseif growth === nothing
+        1.0
+    else
+        (scale * (growth.total - sum(values(growth.increase))) + excess) / annual_twh(full["base"])
+    end
+    full === nothing && return (levels=levels, table=nothing, scale=scale, excess_twh=excess)
+    return (levels=levels, table=level_table(levels, full, growth, scale), scale=scale, excess_twh=excess)
+end
+
+"""Each component's level, energy (TWh) and peak (MW) at that level, and the EFS increase (TWh, rescaled) it stands
+for; then the total."""
+function level_table(levels, full, growth, scale)
+    t = DataFrame(component=String[], level=Union{Missing, Float64}[], twh=Float64[], peak_mw=Float64[],
+                  efs_increase_twh=Union{Missing, Float64}[])
+    total = zeros(length(first(values(full))))
+    for c in LEVEL_KEYS
+        haskey(full, c) || continue
+        x = levels[c] .* full[c]
+        total .+= x
+        inc = growth === nothing || c == "base" ? missing : scale * growth.increase[c]
+        push!(t, (c, levels[c], annual_twh(x), maximum(x), inc))
+    end
+    push!(t, ("total", missing, annual_twh(total), maximum(total), missing))
+    return t
+end
+
+"""Write levels as ACORN's `load_scaling` (a JSON object with keys base, res, com and ev), rounded to 4 digits."""
+function write_levels_json(path::AbstractString, levels::AbstractDict)
+    mkpath(dirname(abspath(path)))
+    open(path, "w") do f
+        JSON.json(f, Dict(k => round(levels[k]; digits=4) for k in LEVEL_KEYS if haskey(levels, k)); pretty=true)
+        println(f)
+    end
+    return path
+end
