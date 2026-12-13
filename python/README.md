@@ -11,7 +11,7 @@ trained networks' annual energy and peaks (`hopper/`). The scripts in
 ## Dependencies
 
 The package needs Python 3.12 or later. `pyproject.toml` sets only lower bounds on the dependencies, because
-acorn-julia locks pandas 2.2 and ACORN requires pandas 3, and both should be able to install this package. The
+acorn-julia locks pandas 2.2 and ACORN.jl requires pandas 3, and both should be able to install this package. The
 versions below are those in `uv.lock`.
 
 | Package | Version | Repository Link | DOI |

@@ -66,8 +66,8 @@ are listed here; `docs/design.md` gives the evidence, and marks the choices that
   (`runs/low_RE_high_elec_iter0/construct_inputs.ipynb`, commit 5276057).
 - Day of week and holidays come from one calendar for every weather year: 2019 by default, because ACORN labels
   every weather year's series with 2019 dates.
-- The county tables behind the zone shares and bus participation factors are shipped (`src/ny_load_model/data/`), so
-  the package needs no geopandas or shapefiles. `scripts/make_county_increase.py` and `scripts/make_county_buses.py`
+- The county tables behind the zone shares and bus participation factors are shipped (`src/data/`), so the package
+  needs no geopandas or shapefiles. `python/scripts/make_county_increase.py` and `python/scripts/make_county_buses.py`
   rebuild them.
 
 ## Journal reference
@@ -76,9 +76,9 @@ There is no journal article on the model yet.
 
 ## Data reference
 
-The New York model uses three datasets that are not stored in this repository: NYISO's zonal load, which `download-nyiso`
-downloads; NREL's building load profiles, whose aggregates `train-buildings` downloads; and zonal temperature from
-acorn-julia.
+The New York model uses three datasets that are not stored in this repository: NYISO's zonal load, which
+`download-nyiso` downloads; NREL's building load profiles, whose aggregates `train-buildings` downloads; and zonal
+temperature from acorn-julia.
 
 NYISO publishes its integrated real-time actual load (palIntegrated) by zone and hour, one zip of daily CSV files per
 month. `download-nyiso` downloads each month from
@@ -98,10 +98,10 @@ https://oedi-data-lake.s3.amazonaws.com/nrel-pds-building-stock/end-use-load-pro
 
 The aggregates are 15-minute load profiles summed over the NYISO region for each building type, which
 `train-buildings` trains on. The annual results are New York's per-building results, from which
-`scripts/make_county_increase.py` builds the shipped county table, `county_increase.csv` (from files downloaded on
-2026-12-09). For ComStock, the script also reads the baseline file (`NY_baseline_metadata_and_annual_results.parquet`),
-because the table's January, February and December increase is the upgrade's monthly consumption minus the
-baseline's. The OEDI READMEs of both releases give the DOI of the dataset:
+`python/scripts/make_county_increase.py` builds the shipped county table, `county_increase.csv` (from files downloaded
+on 2026-12-09). For ComStock, the script also reads the baseline file
+(`NY_baseline_metadata_and_annual_results.parquet`), because the table's January, February and December increase is the
+upgrade's monthly consumption minus the baseline's. The OEDI READMEs of both releases give the DOI of the dataset:
 
 Wilson, E., et al. (2021). End-Use Load Profiles for the U.S. Building Stock [Data set]. DOE Open Energy Data
 Initiative (OEDI); National Renewable Energy Laboratory (NREL). https://doi.org/10.25984/1876417
@@ -143,73 +143,71 @@ historical load:
   "Neighboring regions' load data"). Without PJM's permission or a membership, the downloaded files, the networks
   trained on them and the series those networks predict therefore stay out of this repository and any archive.
 
-`scripts/hopper/extract_tgw_cells.py` reads the TGW simulations' own hourly files (`tgw_wrf_<scenario>_hourly_*.nc`)
-on Hopper. The table of grid cells it reads, `neighbor_weights.csv`, also holds the population weights with which
-`weather.zone_temperature` averages the cells into zone temperatures. It is built from the Census Bureau's 2010
-centers of population by county (https://www2.census.gov/geo/docs/reference/cenpop2010/county/), EIA-861's 2019
-service territories (https://www.eia.gov/electricity/data/eia861/), GeoNames' `cities15000` table
+`python/scripts/hopper/extract_tgw_cells.py` reads the TGW simulations' own hourly files
+(`tgw_wrf_<scenario>_hourly_*.nc`) on Hopper. The table of grid cells it reads, `neighbor_weights.csv`, also holds the
+population weights with which `weather.zone_temperature` averages the cells into zone temperatures. It is built from the
+Census Bureau's 2010 centers of population by county (https://www2.census.gov/geo/docs/reference/cenpop2010/county/),
+EIA-861's 2019 service territories (https://www.eia.gov/electricity/data/eia861/), GeoNames' `cities15000` table
 (https://download.geonames.org/export/dump/, CC BY 4.0) and the TGW grid's coordinates.
 
-The tables shipped in `src/ny_load_model/data/` are listed with their sources in
-`src/ny_load_model/data/PROVENANCE.md`.
+The tables shipped in `src/data/` are listed with their sources in `src/data/PROVENANCE.md`.
 
 ## Installation
 
 ### Dependencies
 
-The package needs Python 3.12 or later. `pyproject.toml` sets only lower bounds on the dependencies, because
-acorn-julia locks pandas 2.2 and ACORN.jl requires pandas 3, and both should be able to install this package. The
-versions below are those in `uv.lock`.
+The package needs Julia 1.12 or later. The versions below are those in `Manifest.toml`.
 
 | Package | Version | Repository Link | DOI |
 |---|---|---|---|
-| numpy | 2.5.5 | [numpy/numpy](https://github.com/numpy/numpy) | -- |
-| pandas | 3.1.2 | [pandas-dev/pandas](https://github.com/pandas-dev/pandas) | [10.5281/zenodo.24692789](https://doi.org/10.5281/zenodo.24692789) |
-| scikit-learn | 1.9.1 | [scikit-learn/scikit-learn](https://github.com/scikit-learn/scikit-learn) | -- |
-| pyarrow | 26.0.1 | [apache/arrow](https://github.com/apache/arrow) | -- |
-| netCDF4 | 1.7.5.1.post1 | [Unidata/netcdf4-python](https://github.com/Unidata/netcdf4-python) | -- |
-| openpyxl | 3.1.5 | [openpyxl/openpyxl](https://foss.heptapod.net/openpyxl/openpyxl) | -- |
-| xlrd | 2.0.2 | [python-excel/xlrd](https://github.com/python-excel/xlrd) | -- |
-| pytest | 9.2.0 | [pytest-dev/pytest](https://github.com/pytest-dev/pytest) | -- |
+| ArgParse.jl | 1.2.0 | [carlobaldassi/ArgParse.jl](https://github.com/carlobaldassi/ArgParse.jl) | -- |
+| CSV.jl | 1.3.0 | [JuliaData/CSV.jl](https://github.com/JuliaData/CSV.jl) | -- |
+| DataFrames.jl | 1.8.3 | [JuliaData/DataFrames.jl](https://github.com/JuliaData/DataFrames.jl) | [10.18637/jss.v107.i04](https://doi.org/10.18637/jss.v107.i04) |
+| JSON.jl | 1.13.4 | [JuliaIO/JSON.jl](https://github.com/JuliaIO/JSON.jl) | -- |
+| Lux.jl | 1.33.0 | [LuxDL/Lux.jl](https://github.com/LuxDL/Lux.jl) | -- |
+| Optimisers.jl | 0.4.13 | [FluxML/Optimisers.jl](https://github.com/FluxML/Optimisers.jl) | -- |
+| Parquet2.jl | 0.2.37 | [ExpandingMan/Parquet2.jl](https://gitlab.com/ExpandingMan/Parquet2.jl) | -- |
+| TimeZones.jl | 1.23.0 | [JuliaTime/TimeZones.jl](https://github.com/JuliaTime/TimeZones.jl) | -- |
+| URIs.jl | 1.7.3 | [JuliaWeb/URIs.jl](https://github.com/JuliaWeb/URIs.jl) | -- |
+| XLSX.jl | 0.13.5 | [JuliaData/XLSX.jl](https://github.com/JuliaData/XLSX.jl) | -- |
+| ZipArchives.jl | 2.6.1 | [JuliaIO/ZipArchives.jl](https://github.com/JuliaIO/ZipArchives.jl) | -- |
+| Zygote.jl | 0.7.22 | [FluxML/Zygote.jl](https://github.com/FluxML/Zygote.jl) | [10.48550/arXiv.1810.07951](https://doi.org/10.48550/arXiv.1810.07951) |
 
-pyarrow reads and writes `.parquet` files and is installed by the optional `parquet` extra. netCDF4 reads TGW's WRF
-files for `scripts/hopper/extract_tgw_cells.py` and is installed by the optional `tgw` extra. openpyxl and xlrd read
-ISO-NE's `.xlsx` and `.xls` workbooks and are installed by the optional `neighbors` extra. pytest runs the tests. All
-of them are in the `dev` dependency group. `scripts/make_county_buses.py` also needs geopandas, which
-`uv run --with geopandas` supplies.
+ArgParse.jl reads the command line. JSON.jl reads and writes the `.network.json` files and parses the Data Miner API's
+responses, URIs.jl encodes the API's queries, XLSX.jl reads ISO-NE's `.xlsx` workbooks, and ZipArchives.jl reads
+NYISO's monthly zips. Lux.jl defines the networks, Zygote.jl computes the gradients, and Optimisers.jl applies
+`SklearnAdam` (`src/training.jl`), a rule that updates the weights as scikit-learn's Adam does.
+
+By default, TimeZones.jl computes time zone transitions only through 2037. For a later hour, `local_time` takes the UTC
+offset at the same date and time in the latest year before 2038 with the same calendar (1 January on the same weekday,
+and a leap year exactly when the hour's year is one). Python's zoneinfo instead applies each zone's latest daylight
+saving rule to every year after 2037. For New York, Toronto and Chicago the two give the same offset for every hour
+from 2038 to 2100.
 
 ### Instructions
 
-Installation uses [uv](https://github.com/astral-sh/uv). ACORN.jl's branch `derating-genx-ties` includes this package
-as the submodule `ny-load-model/` and lists it in its `pyproject.toml` as an editable source, so cloning that branch
-with its submodules and running `uv sync` in its root installs it:
+From the repository root, install the packages locked in `Manifest.toml` and run the tests:
+
+```
+julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
+```
+
+ACORN.jl's branch `derating-genx-ties` includes this repository as the submodule `ny-load-model/`. Clone it with
 
 ```
 git clone --recurse-submodules -b derating-genx-ties https://github.com/NY-Energy-Transition/ACORN.jl.git
-cd ACORN.jl
-uv sync
 ```
 
-In an existing clone of ACORN.jl, `git submodule update --init ny-load-model` fetches it. To add the package to
-another uv project the same way, run `git submodule add https://github.com/NY-Energy-Transition/ny-load-model.git
-ny-load-model` and `uv add --editable --no-workspace ./ny-load-model` in that project's root.
+or run `git submodule update --init ny-load-model` in an existing clone, then install this package from ACORN.jl's
+root with `julia --project=ny-load-model -e 'using Pkg; Pkg.instantiate()'`.
 
-On its own, from this repository's root: `uv sync`, then `uv run pytest` to run the tests.
+### Python version
 
-### Julia version
-
-The package is being ported to Julia as `NYLoadModel` (`Project.toml`, `src/*.jl`, and its tests in `test/`; the
-Python tests are in `tests/`), one module at a time. The Julia version has:
-- the calendar inputs (`src/timefeatures.jl`) and the temperature functions (`src/weather.jl`);
-- the downloads and readers of historical load (`src/nyiso.jl`, `src/isone.jl`, `src/ieso.jl`, `src/pjm.jl` and
-  `src/ferc714.jl`, one module each). They read ISO-NE's `.xlsx` workbooks (2017-2019) but not the legacy `.xls` ones
-  (2003-2016);
-- prediction with the baseline and building networks (`src/networks.jl`, `src/baseline.jl`, `src/buildings.jl`,
-  `src/models.jl`), and the NREL downloads and readers (`src/buildings.jl`);
-- the allocation to buses, the electrification levels, the ACORN files and the build (`src/allocation.jl`,
-  `src/levels.jl`, `src/sienna.jl`, `src/build.jl`);
-- the training of the baseline and building networks (`src/training.jl`);
-- every `ny-load-model` command (`src/cli.jl`).
+The package was first written in Python and then ported to Julia. The Python version, in `python/`, is kept as the
+reference for the parity checks below and gets no new features; `python/README.md` lists its dependencies and how to
+install it. Its scripts in `python/scripts/` also build the tables in `src/data/`, convert networks trained in Python
+to `.network.json` files (`export_networks.py`) and compare PJM's two load sources (`compare_pjm_sources.py`).
+`python/src/ny_load_model/data` is a link to `src/data/`, so both versions read the same tables.
 
 The Julia version trains the networks as scikit-learn's `MLPRegressor` (scikit-learn 1.9.1) does in the Python package.
 The networks have two hidden layers of 100 ReLU units and starting weights drawn as scikit-learn draws them. They are
@@ -217,8 +215,8 @@ trained with Adam as scikit-learn writes it (the bias correction in the step siz
 on batches of 200 hours reshuffled every epoch, with an L2 penalty of 1e-4. Early stopping uses the R² of a random 10%
 of the hours, held out from training, and keeps the weights from the epoch with the best R². The random numbers come
 from Julia's `Xoshiro`, so a network trained in Julia differs from the Python network of the same seed.
-`scripts/export_networks.py` writes a Python model's networks to a `.network.json` file, which the Julia version loads.
-The Julia modules are checked against the Python package. In the parity checks below:
+`python/scripts/export_networks.py` writes a Python model's networks to a `.network.json` file, which the Julia version
+loads. The Julia modules are checked against the Python package. In the parity checks below:
 - the calendar features are identical for every hour from 1980 to 2100 in New York, Toronto and Chicago time;
 - holiday dates are identical from 1950 to 2150;
 - on synthetic temperature series, gap filling, previous-24-hour means and zone and region temperatures differ from
@@ -251,67 +249,12 @@ The Julia modules are checked against the Python package. In the parity checks b
 - the Julia baseline trained on TGW temperatures without 2016 and scored on 2016's observed load has a mean absolute
   percentage error of 2.19% for New York and a bias of +0.43%, against 2.22% and +0.28% for the Python baseline.
 
-The Julia version needs Julia 1.12 or later. The versions below are those in `Manifest.toml`.
-
-| Package | Version | Repository Link | DOI |
-|---|---|---|---|
-| ArgParse.jl | 1.2.0 | [carlobaldassi/ArgParse.jl](https://github.com/carlobaldassi/ArgParse.jl) | -- |
-| CSV.jl | 1.3.0 | [JuliaData/CSV.jl](https://github.com/JuliaData/CSV.jl) | -- |
-| DataFrames.jl | 1.8.3 | [JuliaData/DataFrames.jl](https://github.com/JuliaData/DataFrames.jl) | [10.18637/jss.v107.i04](https://doi.org/10.18637/jss.v107.i04) |
-| JSON.jl | 1.13.4 | [JuliaIO/JSON.jl](https://github.com/JuliaIO/JSON.jl) | -- |
-| Lux.jl | 1.33.0 | [LuxDL/Lux.jl](https://github.com/LuxDL/Lux.jl) | -- |
-| Optimisers.jl | 0.4.13 | [FluxML/Optimisers.jl](https://github.com/FluxML/Optimisers.jl) | -- |
-| Parquet2.jl | 0.2.37 | [ExpandingMan/Parquet2.jl](https://gitlab.com/ExpandingMan/Parquet2.jl) | -- |
-| TimeZones.jl | 1.23.0 | [JuliaTime/TimeZones.jl](https://github.com/JuliaTime/TimeZones.jl) | -- |
-| URIs.jl | 1.7.3 | [JuliaWeb/URIs.jl](https://github.com/JuliaWeb/URIs.jl) | -- |
-| XLSX.jl | 0.13.5 | [JuliaData/XLSX.jl](https://github.com/JuliaData/XLSX.jl) | -- |
-| ZipArchives.jl | 2.6.1 | [JuliaIO/ZipArchives.jl](https://github.com/JuliaIO/ZipArchives.jl) | -- |
-| Zygote.jl | 0.7.22 | [FluxML/Zygote.jl](https://github.com/FluxML/Zygote.jl) | [10.48550/arXiv.1810.07951](https://doi.org/10.48550/arXiv.1810.07951) |
-
-ArgParse.jl reads the command line. JSON.jl reads and writes the `.network.json` files and parses the Data Miner API's
-responses, URIs.jl encodes the API's queries, XLSX.jl reads ISO-NE's `.xlsx` workbooks, and ZipArchives.jl reads
-NYISO's monthly zips. Lux.jl defines the networks, Zygote.jl computes the gradients, and Optimisers.jl applies
-`SklearnAdam` (`src/training.jl`), a rule that updates the weights as scikit-learn's Adam does.
-
-By default, TimeZones.jl computes time zone transitions only through 2037. For a later hour, `local_time` takes the UTC
-offset at the same date and time in the latest year before 2038 with the same calendar (1 January on the same weekday,
-and a leap year exactly when the hour's year is one). Python's zoneinfo instead applies each zone's latest daylight
-saving rule to every year after 2037. For New York, Toronto and Chicago the two give the same offset for every hour
-from 2038 to 2100.
-
-To install the Julia version and run its tests, from the repository root:
-
-```
-julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
-```
-
-The commands take the same options as in Python, except that models are `.network.json` files: the training commands
-write them, and `calibrate` and `build` read them. `julia --project=. -m NYLoadModel <command> --help` lists the
-options. For example, to train the models of Getting Started in Julia, with `--years 2002-2019` so that the baseline's
-last training year is 2019, and build with them:
-
-```
-julia --project=. -m NYLoadModel train-baseline --load data/nyiso/load.parquet \
-    --temperature zonal_T2C_historical_1980_2019.csv --years 2002-2019 --out models/baseline.network.json
-julia --project=. -m NYLoadModel train-buildings --stock resstock --cache-dir data/nrel \
-    --temperature zonal_T2C_historical_1980_2019.csv --out models/resstock_up01.network.json
-julia --project=. -m NYLoadModel train-buildings --stock comstock --cache-dir data/nrel \
-    --temperature zonal_T2C_historical_1980_2019.csv --out models/comstock_up32.network.json
-julia --project=. -m NYLoadModel build --temperature zonal_T2C_historical_1980_2019.csv --years 1980-2019 \
-    --series-dir <TIMESERIES_DIR> --config-dir <run>/config/load --baseline-model models/baseline.network.json \
-    --resstock-model models/resstock_up01.network.json --resstock-level 0.5 \
-    --comstock-model models/comstock_up32.network.json --comstock-level 0.25
-```
-
-To build with models trained in Python instead, export them first:
-`uv run python scripts/export_networks.py models/baseline.pkl models/resstock_up01.pkl models/comstock_up32.pkl`.
-
 The scripts in `test/parity/` run the parity check. `write_python.py` writes synthetic inputs and the Python package's
 outputs to a directory. `compare.jl` computes the same quantities in Julia from those inputs, and stops with an error
 if a calendar feature or holiday date differs or a temperature differs by more than 1e-10 °C.
 
 ```
-uv run python test/parity/write_python.py <directory>
+uv run --project python test/parity/write_python.py <directory>
 julia --project=. test/parity/compare.jl <directory>
 ```
 
@@ -323,22 +266,22 @@ Python script wrote, and stops with an error if the hours or missing hours diffe
 Miner files, and the lines the two scripts print for them, must stay in the lab (see Data reference).
 
 ```
-uv run python test/parity/write_readers_python.py data <directory> [nyiso isone ieso ferc714 pjm]
+uv run --project python test/parity/write_readers_python.py data <directory> [nyiso isone ieso ferc714 pjm]
 julia --project=. test/parity/compare_readers.jl data <directory>
 ```
 
 For the NREL readers, `write_nrel_python.py` writes the hourly increases and county tables from the directory given to
-`scripts/make_county_increase.py`, and `compare_nrel.jl` stops with an error if a Julia table has different hours or
-counties or a value differs by more than 1e-6. For the build, `write_build_python.py` runs the Python build for the
+`python/scripts/make_county_increase.py`, and `compare_nrel.jl` stops with an error if a Julia table has different hours
+or counties or a value differs by more than 1e-6. For the build, `write_build_python.py` runs the Python build for the
 given weather years with a directory of models (`baseline.pkl` or `baseline_airport.pkl`, `resstock_up01.pkl` and
-`comstock_up32.pkl`, with the `.network.json` files that `scripts/export_networks.py` writes beside them), at
+`comstock_up32.pkl`, with the `.network.json` files that `python/scripts/export_networks.py` writes beside them), at
 residential level 0.5 and commercial level 0.25. `compare_build.jl` runs the same build in Julia with the exported
 networks, and stops with an error if a file has different rows, columns or labels or a value differs by more than 1e-6.
 
 ```
-uv run python test/parity/write_nrel_python.py <NREL cache directory> <directory>
+uv run --project python test/parity/write_nrel_python.py <NREL cache directory> <directory>
 julia --project=. test/parity/compare_nrel.jl <NREL cache directory> <directory>
-uv run python test/parity/write_build_python.py <temperature> <model directory> 2012,2016 <directory>
+uv run --project python test/parity/write_build_python.py <temperature> <model directory> 2012,2016 <directory>
 julia --project=. test/parity/compare_build.jl <temperature> <model directory> 2012,2016 <directory>
 ```
 
@@ -356,12 +299,12 @@ each weather year that the temperature file covers in full, each seed's network 
 (each seed of a building model calibrated on its own). The script prints each seed's means over the years, the number of
 years in which the two models' means over seeds differ by less than the range of the Python seeds, and Welch's t for the
 difference between the languages in the seeds' means. `holdout_baseline.jl` trains the baseline without one year and
-scores it on that year, as `scripts/smoke_baseline.py` does in Python.
+scores it on that year, as `python/scripts/smoke_baseline.py` does in Python.
 
 ```
-uv run python test/parity/write_optimizer_python.py <file>
+uv run --project python test/parity/write_optimizer_python.py <file>
 julia --project=. test/parity/compare_optimizer.jl <file>
-uv run python test/parity/write_training_replay_python.py <file> [training command and options]
+uv run --project python test/parity/write_training_replay_python.py <file> [training command and options]
 julia --project=. test/parity/compare_training_replay.jl <file>
 julia --project=. test/parity/compare_training.jl <temperature> <Python model> <Julia model> [years]
 julia --project=. test/parity/holdout_baseline.jl <load> <temperature> [test year] [model file]
@@ -369,58 +312,63 @@ julia --project=. test/parity/holdout_baseline.jl <load> <temperature> [test yea
 
 ## Getting Started
 
-Each command has `--help`. These commands build ACORN's files from acorn-julia's historical TGW temperatures:
+Each command has `--help` (`julia --project=. -m NYLoadModel <command> --help`). These commands build ACORN's files from
+acorn-julia's historical TGW temperatures:
 
 ```
 # NYISO load, 2002-2019, in UTC
-ny-load-model download-nyiso --years 2002-2019 --zip-dir data/nyiso/zips --out data/nyiso/load.parquet
+julia --project=. -m NYLoadModel download-nyiso --years 2002-2019 --zip-dir data/nyiso/zips \
+    --out data/nyiso/load.parquet
 
 # baseline network (trains on the years with both load and temperature: 2002-2019)
-ny-load-model train-baseline --load data/nyiso/load.parquet \
-    --temperature zonal_T2C_historical_1980_2019.csv --out models/baseline.pkl
+julia --project=. -m NYLoadModel train-baseline --load data/nyiso/load.parquet \
+    --temperature zonal_T2C_historical_1980_2019.csv --out models/baseline.network.json
 
 # building networks (NREL NYISO aggregates, 2018 weather; downloads to the cache on first use). Each zone's 2018
 # total comes from the shipped county table, which holds ResStock upgrade 1 and ComStock upgrades 31 and 32. For
-# another upgrade, rerun scripts/make_county_increase.py with every upgrade the table should keep, since it rewrites
-# the table with only those given
-ny-load-model train-buildings --stock resstock --cache-dir data/nrel \
-    --temperature zonal_T2C_historical_1980_2019.csv --out models/resstock_up01.pkl
-ny-load-model train-buildings --stock comstock --cache-dir data/nrel \
-    --temperature zonal_T2C_historical_1980_2019.csv --out models/comstock_up32.pkl
+# another upgrade, rerun python/scripts/make_county_increase.py with every upgrade the table should keep, since it
+# rewrites the table with only those given
+julia --project=. -m NYLoadModel train-buildings --stock resstock --cache-dir data/nrel \
+    --temperature zonal_T2C_historical_1980_2019.csv --out models/resstock_up01.network.json
+julia --project=. -m NYLoadModel train-buildings --stock comstock --cache-dir data/nrel \
+    --temperature zonal_T2C_historical_1980_2019.csv --out models/comstock_up32.network.json
 
 # levels that make the upgrade add a target energy in one weather year
 # (TWh: one statewide number, or a CSV with columns zone and twh)
-ny-load-model calibrate --model models/resstock_up01.pkl --temperature zonal_T2C_historical_1980_2019.csv \
-    --year 2012 --target-twh targets_res.csv --out levels_res.csv
+julia --project=. -m NYLoadModel calibrate --model models/resstock_up01.network.json \
+    --temperature zonal_T2C_historical_1980_2019.csv --year 2012 --target-twh targets_res.csv --out levels_res.csv
 
-# ACORN files for every weather year the temperature file covers completely (1981-2019 here, since the file
+# ACORN's files for every weather year the temperature file covers completely (1981-2019 here, since the file
 # starts an hour into 1980); --years also takes a list such as 1981-2000,2005
-ny-load-model build --temperature zonal_T2C_historical_1980_2019.csv --years all \
+julia --project=. -m NYLoadModel build --temperature zonal_T2C_historical_1980_2019.csv --years all \
     --series-dir time_series/historical --config-dir runs/<run>/config/load \
-    --baseline-model models/baseline.pkl \
-    --resstock-model models/resstock_up01.pkl --resstock-level levels_res.csv \
-    --comstock-model models/comstock_up32.pkl --comstock-level 0.1
+    --baseline-model models/baseline.network.json \
+    --resstock-model models/resstock_up01.network.json --resstock-level levels_res.csv \
+    --comstock-model models/comstock_up32.network.json --comstock-level 0.1
 ```
 
 `build` also writes `load_summary.csv` (annual energy and peak by year and component) to the series directory.
-Saved models are pickles with a `.json` file beside them that lists the inputs, training years and library
-versions. Load only model files you made, since unpickling a file runs code in it.
+Saved models are `.network.json` files, which hold each seed's weights, the inputs and their standardization, the
+training years, and the date and Julia version. To build with models trained in Python, convert them first:
+`uv run --project python python/scripts/export_networks.py models/baseline.pkl models/resstock_up01.pkl
+models/comstock_up32.pkl`.
 
-On Hopper, the lab's computing cluster, two scripts in `scripts/hopper/` train the networks on acorn-julia's
-`zonal_T2C_historical_1980_2019.csv`. Both run from the repository root and take the temperature file as their first
-argument:
+On Hopper, the lab's computing cluster, the scripts in `scripts/hopper/` run the Python version, in the environment
+that `prepare.sh` installs in `python/.venv`, and their networks are pickles. Two of them train the networks on
+acorn-julia's `zonal_T2C_historical_1980_2019.csv`. Both run from the repository root and take the temperature file as
+their first argument:
 
 ```
 bash scripts/hopper/prepare.sh <zonal temperature CSV>
 sbatch scripts/hopper/train_tgw.sbatch <zonal temperature CSV>
 ```
 
-`prepare.sh` runs once on the login node. It installs the environment and downloads NYISO's load for 2002-2019 and
-NREL's NYISO aggregates for ResStock upgrade 1 and ComStock upgrades 32 and 31 (about 1.1 GB), skipping files already
-downloaded. `train_tgw.sbatch` trains the baseline network and the three building networks, and tests a baseline
+`prepare.sh` runs once on the login node. It installs the Python environment and downloads NYISO's load for 2002-2019
+and NREL's NYISO aggregates for ResStock upgrade 1 and ComStock upgrades 32 and 31 (about 1.1 GB), skipping files
+already downloaded. `train_tgw.sbatch` trains the baseline network and the three building networks, and tests a baseline
 trained without one year (2016 by default) against that year's observed load. It then writes the statewide annual
 energy and peak load that each network predicts in each weather year of the temperature file after the first
-(1981-2019 for the historical file), with `scripts/hopper/check_tgw.py`. All outputs go to `models/tgw/`. The
+(1981-2019 for the historical file), with `python/scripts/hopper/check_tgw.py`. All outputs go to `models/tgw/`. The
 comments at the top of `train_tgw.sbatch` list its outputs and the environment variables that change its defaults.
 
 After `train_tgw.sbatch`, `scripts/hopper/build_tgw.sbatch` writes ACORN's load series for every TGW
@@ -438,8 +386,8 @@ participation files to `models/tgw/series/config/`. Each experiment takes about 
 at the top of the script list the environment variables that change its defaults.
 
 `scripts/hopper/extract_tgw_cells.sbatch` reads hourly 2 m temperature from each of the nine TGW experiments at the
-grid cells in `src/ny_load_model/data/neighbor_weights.csv`: those nearest the centers of population of the
-counties in ISO-NE's load zones and PJM's transmission zones, and Ontario's places of more than 15,000 people.
+grid cells in `src/data/neighbor_weights.csv`: those nearest the centers of population of the counties in ISO-NE's
+load zones and PJM's transmission zones, and Ontario's places of more than 15,000 people.
 `weather.zone_temperature` averages them, weighted by population, into each zone's temperature. These temperatures
 are for load models of the neighboring regions, which the package does not train as of 2026-12-11. The script runs
 one array task per experiment, from the repository root, after `prepare.sh`, and takes the folder that holds the
@@ -450,17 +398,17 @@ sbatch scripts/hopper/extract_tgw_cells.sbatch <TGW directory>
 ```
 
 Each task writes two Parquet files to `data/neighbors/tgw/`: the cells' temperatures, `T2_cells_<experiment>.parquet`,
-and the 29 zones' temperatures, `T2_zones_<experiment>.parquet` (`ny-load-model neighbor-temperature`). The zone files
+and the 29 zones' temperatures, `T2_zones_<experiment>.parquet` (the `neighbor-temperature` command). The zone files
 are the ones to copy back for training.
 
-`scripts/compare_pjm_sources.py` trains PJM's network three ways, on the sum of Data Miner's 20 zones (2014-2019, and
-2014 and 2016-2019) and on FERC Form 714's PJM total (2014 and 2016-2019), and writes each network's hourly
+`python/scripts/compare_pjm_sources.py` trains PJM's network three ways, on the sum of Data Miner's 20 zones (2014-2019,
+and 2014 and 2016-2019) and on FERC Form 714's PJM total (2014 and 2016-2019), and writes each network's hourly
 predictions for every TGW experiment, with annual energy and peaks, to the folder it is given. Because it uses Data
 Miner's data, its outputs are for use inside the lab only and go under `data/`:
 
 ```
-python scripts/compare_pjm_sources.py data/neighbors/tgw data/pjm/load_2002_2019.parquet \
-    data/ferc714/pjm_2006_2019.parquet data/pjm/compare
+python/.venv/bin/python python/scripts/compare_pjm_sources.py data/neighbors/tgw \
+    data/pjm/load_2002_2019.parquet data/ferc714/pjm_2006_2019.parquet data/pjm/compare
 ```
 
 ## Contribution Guidelines
@@ -470,8 +418,8 @@ Please report bugs and ask questions in the repository's
 
 ## API Reference
 
-There is no separate API documentation. Each module's docstring describes what it does, and
-`ny-load-model <command> --help` lists each command's options. The modules in `src/ny_load_model/` are:
+There is no separate API documentation. The comment or docstring at the top of each file describes what it does,
+and `julia --project=. -m NYLoadModel <command> --help` lists each command's options. The modules in `src/` are:
 
 | Module | Contents |
 |---|---|
@@ -480,17 +428,19 @@ There is no separate API documentation. Each module's docstring describes what i
 | `ieso` | download IESO's hourly demand reports (Ontario Demand or the ten zones) and convert them to hourly UTC load |
 | `ferc714` | download PUDL's FERC Form 714 hourly demand table and convert PJM's rows to hourly UTC total load |
 | `pjm` | download PJM's hourly metered load from Data Miner (needs a key) and convert it to hourly UTC load by transmission zone |
+| `series` | helpers for hourly tables, shared by the load readers |
 | `weather` | read zonal temperature; previous-24-hour means; gap filling for station records; the neighbors' zone temperatures from TGW cells |
 | `timefeatures` | time conventions, day of week and holidays in local time (US federal or Ontario calendar), ACORN's 2019 calendar |
-| `networks` | perceptrons trained from several seeds and averaged; saving and loading models |
+| `networks` | perceptrons trained from several seeds and averaged |
+| `training` | training the networks with Lux.jl, as scikit-learn's `MLPRegressor` trains them |
+| `models` | reading and writing models as `.network.json` files |
 | `baseline` | the baseline network, for NYISO's zones by default or another region's |
 | `buildings` | NREL downloads and the residential and commercial networks |
 | `levels` | electrification levels and their calibration |
 | `allocation` | zone shares and bus participation factors |
 | `sienna` | writers for ACORN's series and configs |
 | `build` | weather years in, ACORN files out |
-| `ev` | placeholder for the EV model |
-| `cli` | the `ny-load-model` command |
+| `cli` | the command line, `julia --project=. -m NYLoadModel` |
 
 `docs/design.md` records the decisions behind the model, its tests against observed load, and the open items.
 `experiments/day_of_week/` holds the code and results of those tests.
