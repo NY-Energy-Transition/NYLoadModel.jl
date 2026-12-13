@@ -9,6 +9,9 @@ For each weather year, ny-load-model writes ACORN's load series (`load_<componen
 also writes the zone shares and bus participation factors that spread each zone's load over buses
 (`config/load/load_<component>_config.csv`).
 
+For New York's neighbors in ACORN, ISO-NE, PJM and Ontario (IESO), it writes one file per weather year with each
+region's total hourly load (`neighbor_load_<year>.csv`), from one network per region ("Neighboring regions" below).
+
 ACORN's load has four components, and this package writes three of them:
 - baseline: electricity use at the level of the last training year (2019 with the commands below), from neural
   networks trained on NYISO's historical zonal load and zonal temperature;
@@ -400,9 +403,9 @@ at the top of the script list the environment variables that change its defaults
 grid cells in `src/data/neighbor_weights.csv`: those nearest the centers of population of the counties in ISO-NE's
 load zones and PJM's transmission zones, and Ontario's places of more than 15,000 people.
 `weather.zone_temperature` averages them, weighted by population, into each zone's temperature. These temperatures
-are for load models of the neighboring regions, which the package does not train as of 2026-12-11. The script runs
-one array task per experiment, from the repository root, after `prepare.sh`, and takes the folder that holds the
-experiments' folders as its argument:
+are the inputs of the neighboring regions' networks (`train-region`, below). The script runs one array task per
+experiment, from the repository root, after `prepare.sh`, and takes the folder that holds the experiments' folders as
+its argument:
 
 ```
 sbatch scripts/hopper/extract_tgw_cells.sbatch <TGW directory>
@@ -411,6 +414,42 @@ sbatch scripts/hopper/extract_tgw_cells.sbatch <TGW directory>
 Each task writes two Parquet files to `data/neighbors/tgw/`: the cells' temperatures, `T2_cells_<experiment>.parquet`,
 and the 29 zones' temperatures, `T2_zones_<experiment>.parquet` (the `neighbor-temperature` command). The zone files
 are the ones to copy back for training.
+
+### Neighboring regions
+
+`train-region` trains the network of one of New York's neighbors: ISO-NE (`ISONE`), Ontario (`IESO`) or PJM (`PJM`).
+It is the baseline network with a single zone, the region. It predicts the region's total load from one temperature,
+the population-weighted mean of the temperatures of the region's zones in a `T2_zones_<experiment>.parquet` file
+(ISO-NE's eight load zones, Ontario, or PJM's 20 transmission zones). Day of week and holidays are taken in Eastern
+time with the US federal calendar, and for IESO in Toronto time with Ontario's holidays. The load files are the sum of
+ISO-NE's eight zones (`download-isone`), Ontario Demand (`download-ieso --kind ontario`) and PJM's total from FERC Form
+714 (`download-ferc714`). The Julia `download-isone` reads only the workbooks of 2017-2019, so ISO-NE's file for
+2003-2019 comes from the Python version (`uv run --project python ny-load-model download-isone`). By default each
+network trains on the full calendar years in which all of the region's zones have load: ISO-NE 2004-2019, IESO
+2003-2019, and PJM 2014 and 2016-2019 (`docs/design.md`, "Neighboring regions' networks").
+
+```
+# one network per region, trained on TGW's historical temperatures
+julia --project=. -m NYLoadModel train-region --region ISONE --load data/isone/load_2003_2019.parquet \
+    --temperature data/neighbors/tgw/T2_zones_historical_1980_2019.parquet --out models/isone.network.json
+julia --project=. -m NYLoadModel train-region --region IESO --load data/ieso/ontario_2002_2019.parquet \
+    --temperature data/neighbors/tgw/T2_zones_historical_1980_2019.parquet --out models/ieso.network.json
+julia --project=. -m NYLoadModel train-region --region PJM --load data/ferc714/pjm_2006_2019.parquet \
+    --temperature data/neighbors/tgw/T2_zones_historical_1980_2019.parquet --out models/pjm.network.json
+
+# the regions' load for each weather year, one column per network in the order given
+julia --project=. -m NYLoadModel region-series \
+    --temperature data/neighbors/tgw/T2_zones_historical_1980_2019.parquet --years 1982-2019 \
+    --model models/isone.network.json models/pjm.network.json models/ieso.network.json \
+    --out-dir time_series/neighbors/historical
+```
+
+`region-series` writes `neighbor_load_<year>.csv` for each weather year: a `datetime` column on ACORN's 2019 calendar,
+then one column per network, named by its region, in MW. As `build` does for New York, it predicts the year's 8,760
+UTC hours without 29 February, takes day of week and holidays from the same hours of 2019, and sets the year input to
+each network's last training year, so every weather year is at the load level of 2019 (`--network-year` sets
+another year). It also writes `neighbor_load_summary.csv`, with each year's annual energy (TWh) and peak (MW) by
+region.
 
 `python/scripts/compare_pjm_sources.py` trains PJM's network three ways, on the sum of Data Miner's 20 zones (2014-2019,
 and 2014 and 2016-2019) and on FERC Form 714's PJM total (2014 and 2016-2019), and writes each network's hourly
@@ -451,6 +490,7 @@ and `julia --project=. -m NYLoadModel <command> --help` lists each command's opt
 | `allocation` | zone shares and bus participation factors |
 | `sienna` | writers for ACORN's series and configs |
 | `build` | weather years in, ACORN files out |
+| `regions` | the neighboring regions' networks (ISO-NE, IESO and PJM) and their load series |
 | `cli` | the command line, `julia --project=. -m NYLoadModel` |
 
 `docs/design.md` records the decisions behind the model, its tests against observed load, and the open items.
