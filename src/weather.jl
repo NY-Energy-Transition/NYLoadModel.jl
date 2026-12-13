@@ -5,17 +5,17 @@
 # and whose 01_baseline notebook writes one file per TGW experiment, `zonal_T2C_<experiment>.csv` (columns: zone, time
 # in UTC, T2C in degrees C). This package reads those files; extracting them from TGW stays in acorn-julia.
 #
-# For the neighboring regions, scripts/hopper/extract_tgw_cells.py extracts TGW's temperature at the grid cells in the
-# packaged table `neighbor_weights.csv`, and `zone_temperature` averages them into each load zone's temperature with the
-# table's population weights. PJM's network models PJM's total load, so its temperature is the population-weighted
-# mean over all 20 transmission zones (`read_neighbor_weights("PJM")`).
+# For the neighboring regions, python/scripts/hopper/extract_tgw_cells.py extracts TGW's temperature at the grid cells
+# in the packaged table `neighbor_weights.csv`, and `zone_temperature` averages them into each load zone's temperature
+# with the table's population weights. PJM's network models PJM's total load, so its temperature is the
+# population-weighted mean over all 20 transmission zones (`read_neighbor_weights("PJM")`).
 #
 # A time series is a DataFrame whose first column, `time`, holds UTC `DateTime`s, one row per hour.
 
 const PREVIOUS_HOURS = 24
 # one temperature for a network of several GenX zones' total load
 const POOLED = Dict("PJM" => ["PJM_East", "PJM_Rest"])
-const DATA_DIR = joinpath(@__DIR__, "ny_load_model", "data")
+const DATA_DIR = joinpath(@__DIR__, "data")
 
 """Read a .parquet or .csv file into a DataFrame; columns with no missing values get a type without `Missing`."""
 function read_table(path)
@@ -203,8 +203,8 @@ end
 """
     read_neighbor_weights(genx_zone=nothing)
 
-The packaged population weights for the neighbors' zone temperatures (scripts/make_neighbor_weights.py), for every
-GenX zone or for one of NENG_Rest, PJM_East, PJM_Rest and IESO. "PJM" gives the rows of PJM_East and PJM_Rest with
+The packaged population weights for the neighbors' zone temperatures (python/scripts/make_neighbor_weights.py), for
+every GenX zone or for one of NENG_Rest, PJM_East, PJM_Rest and IESO. "PJM" gives the rows of PJM_East and PJM_Rest with
 their zone set to PJM, so that `zone_temperature` averages all 20 transmission zones by population into one
 temperature, for the network of PJM's total load.
 """
@@ -228,8 +228,9 @@ cell_name(x, y) = "x$(x)_y$(y)"
 
 Each zone's temperature: the mean of the temperatures at the cells of the zone's rows in `weights`, weighted by their
 `weight` column (rows that share a cell add their weights). `cells` has a `time` column and one column per cell,
-named `x<x>_y<y>` (the output of scripts/hopper/extract_tgw_cells.py); `weights` has columns zone, x, y and weight
-(`read_neighbor_weights`). Returns `time` and one column per zone, in the order the zones first appear in `weights`.
+named `x<x>_y<y>` (the output of python/scripts/hopper/extract_tgw_cells.py); `weights` has columns zone, x, y and
+weight (`read_neighbor_weights`). Returns `time` and one column per zone, in the order the zones first appear in
+`weights`.
 """
 function zone_temperature(cells::AbstractDataFrame, weights::AbstractDataFrame)
     cellcol = cell_name.(weights.x, weights.y)

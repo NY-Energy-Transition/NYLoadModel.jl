@@ -73,8 +73,8 @@ def main(argv=None):
     a.add_argument("--pause", type=float, default=10.0, help="seconds between requests to PJM (default 10)")
 
     a = sub.add_parser("neighbor-temperature", help="average a file of TGW cell temperatures "
-                                                    "(scripts/hopper/extract_tgw_cells.py) into the temperature of "
-                                                    "every zone in neighbor_weights.csv")
+                                                    "(python/scripts/hopper/extract_tgw_cells.py) into the "
+                                                    "temperature of every zone in neighbor_weights.csv")
     a.add_argument("--cells", required=True, help="cell temperatures, .parquet")
     a.add_argument("--out", required=True, help="zone temperatures, .parquet")
 

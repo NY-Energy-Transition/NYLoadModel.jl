@@ -4,9 +4,9 @@
 #
 # Usage, from the repository root:
 #     julia --project=. test/parity/compare_training.jl <temperature> <Python model> <Julia model> [years]
-# The models are .network.json files of the same kind (the Python one from scripts/export_networks.py). Years default
-# to every year the temperature covers in full. For each weather year (on sienna_ny's 2019 calendar, as the build
-# uses), each seed's network gives New York's annual energy and peak. The script prints, for each seed and for the
+# The models are .network.json files of the same kind (the Python one from python/scripts/export_networks.py). Years
+# default to every year the temperature covers in full. For each weather year (on sienna_ny's 2019 calendar, as the
+# build uses), each seed's network gives New York's annual energy and peak. The script prints, for each seed and for the
 # mean over seeds, the mean of these over the years and the largest peak, then the number of years in which the two
 # ensemble means differ by less than the range of the Python seeds. With more than one seed in each model, it also
 # summarizes each seed's means over the years, over seeds, and gives Welch's t for the difference between the languages.

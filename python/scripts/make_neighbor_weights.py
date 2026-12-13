@@ -1,7 +1,7 @@
 """Population weights for the neighbors' zone temperatures, one row per county or place with the TGW grid cell
-nearest it (src/ny_load_model/data/neighbor_weights.csv).
+nearest it (src/data/neighbor_weights.csv).
 
-Usage: python scripts/make_neighbor_weights.py <CenPop2010_Mean_CO.txt> <Service_Territory_2019.xlsx> \\
+Usage: python python/scripts/make_neighbor_weights.py <CenPop2010_Mean_CO.txt> <Service_Territory_2019.xlsx> \\
     <cities15000.txt> <TGW grid table> <out CSV>
 
 <CenPop2010_Mean_CO.txt>: the Census Bureau's 2010 centers of population by county

@@ -22,15 +22,16 @@ if ! command -v uv >/dev/null; then
     echo "uv is not on PATH; install it with: curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
     exit 1
 fi
-uv sync --extra parquet --extra tgw
+uv sync --project python --extra parquet --extra tgw
 mkdir -p data/nyiso data/nrel logs models/tgw
 
 if [[ ! -f data/nyiso/load_2002_2019.parquet ]]; then
-    .venv/bin/ny-load-model download-nyiso --years 2002-2019 --zip-dir data/nyiso/zips \
+    python/.venv/bin/ny-load-model download-nyiso --years 2002-2019 --zip-dir data/nyiso/zips \
         --out data/nyiso/load_2002_2019.parquet
 fi
 for package in resstock:1 comstock:32 comstock:31; do
-    .venv/bin/ny-load-model download-stock --stock "${package%%:*}" --upgrade "${package##*:}" --cache-dir data/nrel
+    python/.venv/bin/ny-load-model download-stock --stock "${package%%:*}" --upgrade "${package##*:}" \
+        --cache-dir data/nrel
 done
 echo "ready: sbatch scripts/hopper/train_tgw.sbatch $TEMPERATURE"
 echo "   or: sbatch scripts/hopper/extract_tgw_cells.sbatch <TGW directory>"

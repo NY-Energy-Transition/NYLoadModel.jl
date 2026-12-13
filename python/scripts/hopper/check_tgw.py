@@ -1,6 +1,6 @@
 """Annual totals and peaks of the networks trained by train_tgw.sbatch, in every TGW weather year.
 
-Usage: python scripts/hopper/check_tgw.py <models/tgw>
+Usage: python python/scripts/hopper/check_tgw.py <models/tgw>
 
 Reads temperature.parquet, baseline.pkl and the building models from the directory. For each complete weather year
 after the first year of the record (which lacks a previous day; TGW's record also ends with one hour of the year after

@@ -4,7 +4,7 @@
 # and the batch order), which differ between the languages; this check leaves those out.
 #
 # Usage, from the repository root:
-#     uv run python test/parity/write_optimizer_python.py <reference file>
+#     uv run --project python test/parity/write_optimizer_python.py <reference file>
 #     julia --project=. test/parity/compare_optimizer.jl <reference file>
 using JSON, Printf, NYLoadModel
 const N = NYLoadModel

@@ -5,8 +5,8 @@ Global Warming) 2 m air temperature over each NYISO load zone, weighting grid ce
 and whose 01_baseline notebook writes one file per TGW experiment, `zonal_T2C_<experiment>.csv` (columns: zone,
 time in UTC, T2C in degrees C). This package reads those files; extracting them from TGW stays in acorn-julia.
 
-For the neighboring regions, scripts/hopper/extract_tgw_cells.py extracts TGW's temperature at the grid cells in the
-packaged table `neighbor_weights.csv`, and `zone_temperature` averages them into each load zone's temperature with
+For the neighboring regions, python/scripts/hopper/extract_tgw_cells.py extracts TGW's temperature at the grid cells in
+the packaged table `neighbor_weights.csv`, and `zone_temperature` averages them into each load zone's temperature with
 the table's population weights. PJM's network models PJM's total load, so its temperature is the population-weighted
 mean over all 20 transmission zones (`read_neighbor_weights("PJM")`).
 """
@@ -91,8 +91,8 @@ def weighted(temp: pd.DataFrame, weights: pd.Series) -> pd.Series:
 
 
 def read_neighbor_weights(genx_zone: str | None = None) -> pd.DataFrame:
-    """The packaged population weights for the neighbors' zone temperatures (scripts/make_neighbor_weights.py), for
-    every GenX zone or for one of NENG_Rest, PJM_East, PJM_Rest and IESO. "PJM" gives the rows of PJM_East and
+    """The packaged population weights for the neighbors' zone temperatures (python/scripts/make_neighbor_weights.py),
+    for every GenX zone or for one of NENG_Rest, PJM_East, PJM_Rest and IESO. "PJM" gives the rows of PJM_East and
     PJM_Rest with their zone set to PJM, so that zone_temperature averages all 20 transmission zones by population
     into one temperature, for the network of PJM's total load."""
     w = pd.read_csv(resources.files("ny_load_model").joinpath("data", "neighbor_weights.csv"), dtype={"unit": str})
@@ -110,8 +110,8 @@ def zone_temperature(cells: pd.DataFrame, weights: pd.DataFrame) -> pd.DataFrame
     their weight column (rows that share a cell add their weights).
 
     cells: hourly temperature with one column per cell, named x<x>_y<y> (the output of
-    scripts/hopper/extract_tgw_cells.py). weights: rows with columns zone, x, y and weight (read_neighbor_weights).
-    Returns one column per zone, in the order the zones first appear in weights."""
+    python/scripts/hopper/extract_tgw_cells.py). weights: rows with columns zone, x, y and weight
+    (read_neighbor_weights). Returns one column per zone, in the order the zones first appear in weights."""
     w = weights.assign(cell="x" + weights["x"].astype(str) + "_y" + weights["y"].astype(str))
     missing = sorted(set(w["cell"]) - set(cells.columns))
     if missing:

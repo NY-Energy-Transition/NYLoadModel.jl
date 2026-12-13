@@ -54,7 +54,7 @@ function cli_settings(; testing::Bool=false)
                    "(public data)"
             action = :command
         "neighbor-temperature"
-            help = "average a file of TGW cell temperatures (scripts/hopper/extract_tgw_cells.py) into the " *
+            help = "average a file of TGW cell temperatures (python/scripts/hopper/extract_tgw_cells.py) into the " *
                    "temperature of every zone in neighbor_weights.csv"
             action = :command
         "download-stock"

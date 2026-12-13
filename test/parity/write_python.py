@@ -1,6 +1,6 @@
 """Synthetic inputs and the Python package's outputs on them, for the Julia port's parity check (compare.jl).
 
-Usage, from the repository root: uv run python test/parity/write_python.py <output directory>
+Usage, from the repository root: uv run --project python test/parity/write_python.py <output directory>
 Then: julia --project=. test/parity/compare.jl <output directory>
 """
 import sys

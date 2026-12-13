@@ -1,7 +1,7 @@
-"""Write src/ny_load_model/data/county_buses.csv: which buses each New York county's building load goes to.
+"""Write src/data/county_buses.csv: which buses each New York county's building load goes to.
 
 Usage (geopandas is needed only here):
-    uv run --with geopandas python scripts/make_county_buses.py <acorn-julia checkout>
+    uv run --project python --with geopandas python/scripts/make_county_buses.py <acorn-julia checkout>
 
 The mapping is acorn-julia's `assign_loads_to_bus` (src/python/building_elec_model.py, commit 5276057):
 - candidate buses are those with load in NPCC's 2019 network (npcc_new.csv, sumLoadP0 > 0), plus every bus of a zone
@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 acorn = Path(sys.argv[1])
-out = Path(__file__).resolve().parents[1] / "src/ny_load_model/data/county_buses.csv"
+out = Path(__file__).resolve().parents[2] / "src/data/county_buses.csv"
 
 npcc = pd.read_csv(acorn / "data/grid/npcc_new.csv")
 zone_of = npcc.set_index("busIdx")["zoneID"]

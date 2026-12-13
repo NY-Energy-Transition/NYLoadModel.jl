@@ -1,9 +1,11 @@
 """
     NYLoadModel
 
-Hourly electricity load for New York's 11 NYISO zones, and for its neighbors, from weather. This is the Julia port of
-the Python package `ny_load_model`, made one module at a time. It contains the modules included below. It predicts
-with networks trained in Python and exported by scripts/export_networks.py; training is in the Python package only.
+Hourly electricity load for New York's 11 NYISO zones, and for its neighbors, from weather. Its modules, included below,
+read historical load, train and apply the baseline and building networks, and write ACORN's load files. It was ported
+from the Python package `ny_load_model` in `python/`, which is kept as the reference for the parity checks in
+`test/parity/`; python/scripts/export_networks.py converts networks trained there to the .network.json files this
+package reads.
 """
 module NYLoadModel
 
