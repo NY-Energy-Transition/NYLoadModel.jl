@@ -169,6 +169,7 @@ function cli_settings(; testing::Bool=false)
             required = true
         "--years"
             required = true
+            help = "e.g. 1981-2019, or all: every year the temperature file covers completely"
         "--series-dir"
             required = true
             help = "sienna_ny TIMESERIES_DIR"
@@ -270,7 +271,7 @@ function run_command(args::AbstractVector{<:AbstractString}; testing::Bool=false
                 sector_levels[name] = read_levels(a["$name-level"])
             end
         end
-        summary = build(a["temperature"], years_arg(a["years"]), a["series-dir"]; config_dir=a["config-dir"],
+        summary = build(a["temperature"], a["years"] == "all" ? nothing : years_arg(a["years"]), a["series-dir"]; config_dir=a["config-dir"],
                         baseline=a["baseline-model"] === nothing ? nothing : load_model(a["baseline-model"]),
                         sectors, sector_levels,
                         calendar_year=a["calendar-year"] == "own" ? nothing : parse(Int, a["calendar-year"]),

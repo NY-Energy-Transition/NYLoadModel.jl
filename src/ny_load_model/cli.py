@@ -28,6 +28,11 @@ def read_load(path) -> pd.DataFrame:
     return df
 
 
+def build_years_arg(s: str) -> list[int] | None:
+    """years_arg, or None for "all" (build every year the temperature file covers completely)."""
+    return None if s == "all" else years_arg(s)
+
+
 def read_levels(value: str) -> pd.Series:
     """A number (statewide level) or a CSV with columns zone, level."""
     try:
@@ -109,7 +114,8 @@ def main(argv=None):
 
     a = sub.add_parser("build", help="write sienna_ny load series and configs for weather years")
     a.add_argument("--temperature", required=True)
-    a.add_argument("--years", type=years_arg, required=True)
+    a.add_argument("--years", type=build_years_arg, required=True,
+                   help="e.g. 1981-2019, or all: every year the temperature file covers completely")
     a.add_argument("--series-dir", required=True, help="sienna_ny TIMESERIES_DIR")
     a.add_argument("--config-dir", help="sienna_ny <run>/config/load (configs are written only if given)")
     a.add_argument("--baseline-model")
