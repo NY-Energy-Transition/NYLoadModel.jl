@@ -89,7 +89,7 @@ function cli_settings(; testing::Bool=false)
                                    ("download-ieso", "--raw-dir", "e.g. 2002-2019"),
                                    ("download-pjm", "--raw-dir", "e.g. 2002-2019"),
                                    ("download-ferc714", "--raw-dir",
-                                    "e.g. 2006-2019; the PJM network is to be trained on 2014 and 2016-2019")]
+                                    "e.g. 2006-2019; the PJM network trains on 2014 and 2016-2019")]
         add_arg_table!(s[cmd],
                        "--years", Dict(:required => true, :help => years_help),
                        dir, Dict(:required => true),
