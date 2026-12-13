@@ -63,7 +63,8 @@ def county_increase(stock: str, upgrade: int = None) -> pd.DataFrame:
         t = pd.read_csv(f)
     t = t[(t["stock"] == stock) & (t["upgrade"] == upgrade)]
     if t.empty:
-        raise KeyError(f"no county table for {stock} upgrade {upgrade}: add it with scripts/make_county_increase.py")
+        raise KeyError(f"no county table for {stock} upgrade {upgrade}: add it with "
+                       "python/scripts/make_county_increase.py")
     return t.drop(columns=["stock", "upgrade"]).set_index("county")
 
 

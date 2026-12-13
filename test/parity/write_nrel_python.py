@@ -1,10 +1,10 @@
 """NREL tables from the Python package, for the Julia port's parity check (compare_nrel.jl).
 
 Usage, from the repository root:
-    uv run python test/parity/write_nrel_python.py <NREL cache directory> <output directory>
-The cache directory is the one given to scripts/make_county_increase.py, which fills it with NREL's annual results
-for New York and the NYISO hourly aggregates of ResStock upgrade 1 and ComStock upgrades 31 and 32. The script writes
-the hourly increase of each upgrade (read_increase) and its county table (county_increase).
+    uv run --project python test/parity/write_nrel_python.py <NREL cache directory> <output directory>
+The cache directory is the one given to python/scripts/make_county_increase.py, which fills it with NREL's annual
+results for New York and the NYISO hourly aggregates of ResStock upgrade 1 and ComStock upgrades 31 and 32. The script
+writes the hourly increase of each upgrade (read_increase) and its county table (county_increase).
 """
 import sys
 from pathlib import Path

@@ -2,7 +2,8 @@
 (compare_training_replay.jl).
 
 Usage, from the repository root:
-    uv run python test/parity/write_training_replay_python.py <output file (.json)> [training command and options]
+    uv run --project python test/parity/write_training_replay_python.py <output file (.json)> \
+        [training command and options]
 With no command, the script trains scikit-learn's MLPRegressor as ny_load_model does (early stopping included), with
 seeds 0 and 1, for networks with one output and with three, on synthetic standardized inputs and targets of a few
 hundred MW. With a command, such as `train-buildings --stock comstock --upgrade 31 ...`, it runs that command and

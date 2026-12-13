@@ -1,6 +1,6 @@
-"""Write src/ny_load_model/data/county_increase.csv: the electricity each upgrade adds in each New York county.
+"""Write src/data/county_increase.csv: the electricity each upgrade adds in each New York county.
 
-Usage: uv run python scripts/make_county_increase.py <cache dir> [stock:upgrade ...]
+Usage: uv run --project python python/scripts/make_county_increase.py <cache dir> [stock:upgrade ...]
 
 Downloads NREL's per-building annual results for New York to <cache dir> and sums the weighted increase by county
 (buildings.county_increase); ComStock also needs its baseline file, whose monthly consumption gives the winter
@@ -21,7 +21,7 @@ if len(sys.argv) > 2:
     PACKAGES = [(s, int(u)) for s, u in (a.split(":") for a in sys.argv[2:])]
 
 cache = Path(sys.argv[1])
-out = Path(__file__).resolve().parents[1] / "src/ny_load_model/data/county_increase.csv"
+out = Path(__file__).resolve().parents[2] / "src/data/county_increase.csv"
 rows = []
 for stock, up in PACKAGES:
     upgrade_file = buildings.download_annual(stock, up, cache)

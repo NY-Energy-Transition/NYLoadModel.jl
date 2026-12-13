@@ -2,7 +2,7 @@
 the Julia port's optimizer check (compare_optimizer.jl).
 
 Usage, from the repository root:
-    uv run python test/parity/write_optimizer_python.py <output file (.json)>
+    uv run --project python test/parity/write_optimizer_python.py <output file (.json)>
 For networks with one output and with three, the script draws inputs, targets of a few hundred MW and starting
 weights, then trains scikit-learn's network with ny_load_model's settings for ten epochs. It trains with partial_fit,
 which passes over the rows in order (shuffle=False) in batches of 200 and does no early stopping. It writes the inputs,

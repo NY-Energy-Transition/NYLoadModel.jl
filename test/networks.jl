@@ -123,7 +123,7 @@ end
 @testset "allocation" begin
     @testset "baseline participation reproduces test_run" begin
         ours = N.baseline_participation()
-        ref = CSV.read(joinpath(@__DIR__, "..", "tests", "data", "test_run_load_baseline_config.csv"), DataFrame)
+        ref = CSV.read(joinpath(@__DIR__, "data", "test_run_load_baseline_config.csv"), DataFrame)
         @test ours.zone == String.(ref.zone) && ours.bus_id == ref.bus_id
         @test ours.participation_factor ≈ ref.participation_factor
     end

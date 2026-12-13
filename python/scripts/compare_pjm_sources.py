@@ -22,7 +22,8 @@ Data Miner's load and everything computed from it are for use inside the lab onl
 data/, which git ignores, and keep its contents out of the repository and any archive.
 
 Usage:
-  python scripts/compare_pjm_sources.py <zone temperature dir> <Data Miner load> <FERC 714 load> <out dir> [--seeds N]
+  python python/scripts/compare_pjm_sources.py <zone temperature dir> <Data Miner load> <FERC 714 load> <out dir> \
+      [--seeds N]
 where <Data Miner load> is `ny-load-model download-pjm`'s output and <FERC 714 load> `download-ferc714`'s.
 """
 import argparse

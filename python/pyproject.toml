@@ -16,7 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 parquet = ["pyarrow>=15"]         # reading and writing .parquet inputs
-tgw = ["netCDF4>=1.6"]            # reading TGW's WRF files (scripts/hopper/extract_tgw_cells.py)
+tgw = ["netCDF4>=1.6"]            # reading TGW's WRF files (python/scripts/hopper/extract_tgw_cells.py)
 neighbors = ["openpyxl>=3.1", "xlrd>=2.0"]   # reading ISO-NE's hourly zonal load workbooks (.xlsx and .xls)
 
 [project.scripts]

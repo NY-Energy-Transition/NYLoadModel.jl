@@ -2,7 +2,7 @@
 #
 # Usage, from the repository root:
 #     julia --project=. test/parity/compare_nrel.jl <NREL cache directory> <directory written by the Python script>
-# The cache directory is the one given to scripts/make_county_increase.py.
+# The cache directory is the one given to python/scripts/make_county_increase.py.
 # Each table must have the same hours or counties and values within TOL (MW, or MWh for the county tables).
 using DataFrames, NYLoadModel
 const N = NYLoadModel
