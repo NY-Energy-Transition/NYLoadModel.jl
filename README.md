@@ -1,21 +1,21 @@
 # ny-load-model
 
 ny-load-model builds hourly electricity load for New York's 11 NYISO zones (A to K) from weather, for
-[sienna_ny](https://github.com/vsrikrish/sienna_ny), a production-cost model of the New York grid.
+[ACORN](https://github.com/NY-Energy-Transition/ACORN.jl), a production-cost model of the New York grid.
 
 ## Purpose
 
-For each weather year, ny-load-model writes sienna_ny's load series (`load_<component>_<year>.csv`). For a run, it
+For each weather year, ny-load-model writes ACORN's load series (`load_<component>_<year>.csv`). For a run, it
 also writes the zone shares and bus participation factors that spread each zone's load over buses
 (`config/load/load_<component>_config.csv`).
 
-sienna_ny's load has four components, and this package writes three of them:
+ACORN's load has four components, and this package writes three of them:
 - baseline: electricity use at the level of the last training year (2019 with the commands below), from neural
   networks trained on NYISO's historical zonal load and zonal temperature;
 - residential and commercial: the electricity that an NREL upgrade adds, from networks trained on NREL's ResStock
   and ComStock load profiles, times an electrification level for each zone. An upgrade is a set of measures applied
   to every modeled building; the defaults are ResStock upgrade 1 and ComStock upgrade 32;
-- EV: not yet included. A sienna_ny run keeps its own `load_ev` files.
+- EV: not yet included. An ACORN run keeps its own `load_ev` files.
 
 An electrification level of 1 is full adoption: every building in the NYISO region takes the upgrade. The level is
 set in one of two places:
@@ -52,7 +52,7 @@ are listed here; `docs/design.md` gives the evidence, and marks the choices that
   holidays.
 - A county's weight in the building load is the electricity the upgrade adds there, from NREL's per-building annual
   results for New York. acorn-julia splits each building type's statewide load over counties by their number of NREL
-  sample buildings of that type. `docs/design.md` compares the resulting zone shares with those of sienna_ny's
+  sample buildings of that type. `docs/design.md` compares the resulting zone shares with those of ACORN's
   `test_run` configs.
 - NREL's 15-minute timestamps are read as standard time, each marking the end of its step. acorn-julia reads them as
   New York clock time, which switches to daylight saving time from March to November, and assigns each step to the
@@ -61,10 +61,10 @@ are listed here; `docs/design.md` gives the evidence, and marks the choices that
 - The default commercial upgrade is ComStock 32 (heat pumps with ventilation measures) instead of acorn-julia's 31,
   which also includes lighting and envelope measures whose savings offset part of its heat pumps' added load.
 - The electrification level is a multiplier for each sector, built into the series (where it can differ by zone) or
-  set as sienna_ny's `load_scaling` on series written at full adoption. acorn-julia's runs
+  set as ACORN's `load_scaling` on series written at full adoption. acorn-julia's runs
   scale ResStock to half of a GenX case's peak load and apply the same factor to ComStock
   (`runs/low_RE_high_elec_iter0/construct_inputs.ipynb`, commit 5276057).
-- Day of week and holidays come from one calendar for every weather year: 2019 by default, because sienna_ny labels
+- Day of week and holidays come from one calendar for every weather year: 2019 by default, because ACORN labels
   every weather year's series with 2019 dates.
 - The county tables behind the zone shares and bus participation factors are shipped (`src/ny_load_model/data/`), so
   the package needs no geopandas or shapefiles. `scripts/make_county_increase.py` and `scripts/make_county_buses.py`
@@ -158,7 +158,7 @@ The tables shipped in `src/ny_load_model/data/` are listed with their sources in
 ### Dependencies
 
 The package needs Python 3.12 or later. `pyproject.toml` sets only lower bounds on the dependencies, because
-acorn-julia locks pandas 2.2 and sienna_ny requires pandas 3, and both should be able to install this package. The
+acorn-julia locks pandas 2.2 and ACORN.jl requires pandas 3, and both should be able to install this package. The
 versions below are those in `uv.lock`.
 
 | Package | Version | Repository Link | DOI |
@@ -180,18 +180,18 @@ of them are in the `dev` dependency group. `scripts/make_county_buses.py` also n
 
 ### Instructions
 
-Installation uses [uv](https://github.com/astral-sh/uv). sienna_ny's branch `derating-genx-ties` includes this package
+Installation uses [uv](https://github.com/astral-sh/uv). ACORN.jl's branch `derating-genx-ties` includes this package
 as the submodule `ny-load-model/` and lists it in its `pyproject.toml` as an editable source, so cloning that branch
 with its submodules and running `uv sync` in its root installs it:
 
 ```
-git clone --recurse-submodules -b derating-genx-ties https://github.com/vsrikrish/sienna_ny.git
-cd sienna_ny
+git clone --recurse-submodules -b derating-genx-ties https://github.com/NY-Energy-Transition/ACORN.jl.git
+cd ACORN.jl
 uv sync
 ```
 
-In an existing clone of sienna_ny, `git submodule update --init ny-load-model` fetches it. To add the package to
-another uv project the same way, run `git submodule add https://github.com/vsrikrish/ny-load-model.git
+In an existing clone of ACORN.jl, `git submodule update --init ny-load-model` fetches it. To add the package to
+another uv project the same way, run `git submodule add https://github.com/NY-Energy-Transition/ny-load-model.git
 ny-load-model` and `uv add --editable --no-workspace ./ny-load-model` in that project's root.
 
 On its own, from this repository's root: `uv sync`, then `uv run pytest` to run the tests.
@@ -206,7 +206,7 @@ Python tests are in `tests/`), one module at a time. The Julia version has:
   (2003-2016);
 - prediction with the baseline and building networks (`src/networks.jl`, `src/baseline.jl`, `src/buildings.jl`,
   `src/models.jl`), and the NREL downloads and readers (`src/buildings.jl`);
-- the allocation to buses, the electrification levels, the sienna_ny files and the build (`src/allocation.jl`,
+- the allocation to buses, the electrification levels, the ACORN files and the build (`src/allocation.jl`,
   `src/levels.jl`, `src/sienna.jl`, `src/build.jl`);
 - the training of the baseline and building networks (`src/training.jl`);
 - every `ny-load-model` command (`src/cli.jl`).
@@ -369,7 +369,7 @@ julia --project=. test/parity/holdout_baseline.jl <load> <temperature> [test yea
 
 ## Getting Started
 
-Each command has `--help`. These commands build sienna_ny's files from acorn-julia's historical TGW temperatures:
+Each command has `--help`. These commands build ACORN's files from acorn-julia's historical TGW temperatures:
 
 ```
 # NYISO load, 2002-2019, in UTC
@@ -393,7 +393,7 @@ ny-load-model train-buildings --stock comstock --cache-dir data/nrel \
 ny-load-model calibrate --model models/resstock_up01.pkl --temperature zonal_T2C_historical_1980_2019.csv \
     --year 2012 --target-twh targets_res.csv --out levels_res.csv
 
-# sienna_ny files for every weather year the temperature file covers completely (1981-2019 here, since the file
+# ACORN files for every weather year the temperature file covers completely (1981-2019 here, since the file
 # starts an hour into 1980); --years also takes a list such as 1981-2000,2005
 ny-load-model build --temperature zonal_T2C_historical_1980_2019.csv --years all \
     --series-dir time_series/historical --config-dir runs/<run>/config/load \
@@ -423,7 +423,7 @@ energy and peak load that each network predicts in each weather year of the temp
 (1981-2019 for the historical file), with `scripts/hopper/check_tgw.py`. All outputs go to `models/tgw/`. The
 comments at the top of `train_tgw.sbatch` list its outputs and the environment variables that change its defaults.
 
-After `train_tgw.sbatch`, `scripts/hopper/build_tgw.sbatch` writes sienna_ny's load series for every TGW
+After `train_tgw.sbatch`, `scripts/hopper/build_tgw.sbatch` writes ACORN's load series for every TGW
 experiment from those networks. It takes the folder that holds acorn-julia's `zonal_T2C_<experiment>.csv` files, one
 per experiment:
 
@@ -433,7 +433,7 @@ sbatch scripts/hopper/build_tgw.sbatch <zonal temperature directory>
 
 For each experiment it writes every year the file covers completely (`build --years all`) to
 `models/tgw/series/<experiment>/`. The residential and commercial series are at full adoption, so a run sets the
-electrification level with sienna_ny's `load_scaling`. From the historical file the script also writes the bus
+electrification level with ACORN's `load_scaling`. From the historical file the script also writes the bus
 participation files to `models/tgw/series/config/`. Each experiment takes about 40 seconds on a laptop. The comments
 at the top of the script list the environment variables that change its defaults.
 
@@ -466,7 +466,7 @@ python scripts/compare_pjm_sources.py data/neighbors/tgw data/pjm/load_2002_2019
 ## Contribution Guidelines
 
 Please report bugs and ask questions in the repository's
-[GitHub issues](https://github.com/vsrikrish/ny-load-model/issues), and propose changes as pull requests.
+[GitHub issues](https://github.com/NY-Energy-Transition/ny-load-model/issues), and propose changes as pull requests.
 
 ## API Reference
 
@@ -481,14 +481,14 @@ There is no separate API documentation. Each module's docstring describes what i
 | `ferc714` | download PUDL's FERC Form 714 hourly demand table and convert PJM's rows to hourly UTC total load |
 | `pjm` | download PJM's hourly metered load from Data Miner (needs a key) and convert it to hourly UTC load by transmission zone |
 | `weather` | read zonal temperature; previous-24-hour means; gap filling for station records; the neighbors' zone temperatures from TGW cells |
-| `timefeatures` | time conventions, day of week and holidays in local time (US federal or Ontario calendar), sienna_ny's 2019 calendar |
+| `timefeatures` | time conventions, day of week and holidays in local time (US federal or Ontario calendar), ACORN's 2019 calendar |
 | `networks` | perceptrons trained from several seeds and averaged; saving and loading models |
 | `baseline` | the baseline network, for NYISO's zones by default or another region's |
 | `buildings` | NREL downloads and the residential and commercial networks |
 | `levels` | electrification levels and their calibration |
 | `allocation` | zone shares and bus participation factors |
-| `sienna` | writers for sienna_ny's series and configs |
-| `build` | weather years in, sienna_ny files out |
+| `sienna` | writers for ACORN's series and configs |
+| `build` | weather years in, ACORN files out |
 | `ev` | placeholder for the EV model |
 | `cli` | the `ny-load-model` command |
 

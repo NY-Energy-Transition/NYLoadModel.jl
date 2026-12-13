@@ -12,7 +12,8 @@ Terms used below:
 
 ## Decisions
 
-Decisions Vivek made, with dates:
+ACORN.jl was named sienna_ny until 2026-12-13; the dated decisions below use that name. Decisions Vivek made, with
+dates:
 - Day of week in the baseline network (2026-12-08). acorn-julia's baseline network computes the day of week but does
   not use it. The network of Doering, Anderson and Steinschneider (2023, Oxford Open Energy 2, oiad003,
   doi:10.1093/ooenergy/oiad003), which Liu et al. (2025) also used, takes day of week as an input.
@@ -129,10 +130,10 @@ whatever previous hours exist (the first hour of the record uses its own tempera
 airport temperatures, and on NYISO load for 2002-2019 instead of 2004-2019 (`scripts/hopper/train_tgw.sbatch`, run
 2026-12-09), the same test gives NYCA 2.22% (bias +0.28%) and zone D 5.6% (bias +5.0%).
 
-## Comparison with sienna_ny's shipped baseline
+## Comparison with ACORN.jl's shipped baseline
 
 The table compares the baseline series for the 1983 TGW weather year on the 2019 calendar, built 2026-12-09 from the
-baseline network trained on TGW, with sienna_ny's `time_series/historical/load_baseline_1983.csv` and with NYISO's
+baseline network trained on TGW, with ACORN's `time_series/historical/load_baseline_1983.csv` and with NYISO's
 measured load in 2019:
 
 | | This network | Shipped | Shipped x 1.1014 (`test_run`'s `load_scaling` until 2026-12-09) | NYISO 2019 |
@@ -164,7 +165,7 @@ zones, half to H and half to I.
 
 acorn-julia instead splits each building type's statewide load over counties by their number of NREL sample
 buildings of that type. A county's share then does not depend on how much its buildings add compared with buildings
-of the same type elsewhere. The table gives each zone's share in percent, with the shares in sienna_ny's `test_run`
+of the same type elsewhere. The table gives each zone's share in percent, with the shares in ACORN's `test_run`
 configs:
 
 | Zone | A | B | C | D | E | F | G | H | I | J | K |
@@ -316,7 +317,7 @@ The GenX case's neighbor zones are NENG_Rest (all of ISO-NE), PJM_East (IPM regi
    `2025/resstock_amy2018_release_1` and ComStock 2024 release 1 by `2024/comstock_amy2018_release_2` (read
    2026-12-08). Whether to retrain on them is open.
 7. Distributed solar. NYISO's historical load is metered at the transmission level, so it is likely net of
-   behind-the-meter solar installed by 2019 (not yet checked against a NYISO source). sienna_ny also subtracts its
+   behind-the-meter solar installed by 2019 (not yet checked against a NYISO source). ACORN also subtracts its
    distributed solar from load (`FULL_SIMULATION.jl`), so some of that solar may be counted twice.
 8. Neighbor load models. Vivek decided on 2026-12-10:
    - One baseline network each for NENG_Rest, IESO and PJM. A network drops any hour in which one of its zones is
