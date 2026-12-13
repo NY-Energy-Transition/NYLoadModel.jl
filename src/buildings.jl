@@ -4,17 +4,20 @@
 # for each building type (2018 weather, 15-minute steps):
 # - residential: ResStock 2024 release 2 (AMY2018), default upgrade 1, ENERGY STAR air-source heat pump with electric
 #   backup;
-# - commercial: ComStock 2024 release 1 (AMY2018), default upgrade 32, heat pump rooftop units or heat pump boilers
-#   with economizer, demand-controlled ventilation and energy recovery (HVAC measures only).
+# - commercial: ComStock 2024 release 1 (AMY2018), default upgrades 1 and 8 together: variable-speed heat pump rooftop
+#   units with electric backup (upgrade 1, for buildings with packaged single-zone air conditioners) and heat pump
+#   boilers with electric backup (upgrade 8, for buildings heated by natural gas boilers). No building takes both
+#   (docs/design.md, "Commercial heat pumps").
 #
-# The target is the package's electricity increase over the baseline stock, -(electricity savings), summed over
-# building types: the load added if every building in the NYISO region took the package. One network per sector maps
-# temperature and calendar to that increase. It is trained on a NY temperature weighted by each zone's share of the
-# increase (`zone_shares`) and applied zone by zone: a zone's load is its scale times the network's output for that
-# zone's own temperature. Each zone's scale is set after training so that the zone's 2018 total over the target period
-# equals NREL's for the counties in it (`zone_target`). Using a zone's share as its scale would count the zone's
-# climate twice, since the share already reflects the zone's 2018 weather and the network then responds to the zone's
-# temperature (docs/design.md, "Zone shares of the building load").
+# A sector can take several upgrades (`upgrade_list`), whose increases are summed; this is right only for upgrades that
+# apply to different buildings. The target is the electricity increase over the baseline stock, -(electricity savings),
+# summed over building types and upgrades: the load added if every building in the NYISO region took the upgrades that
+# apply to it. One network per sector maps temperature and calendar to that increase. It is trained on a NY temperature
+# weighted by each zone's share of the increase (`zone_shares`) and applied zone by zone: a zone's load is its scale
+# times the network's output for that zone's own temperature. Each zone's scale is set after training so that the zone's
+# 2018 total over the target period equals NREL's for the counties in it (`zone_target`). Using a zone's share as its
+# scale would count the zone's climate twice, since the share already reflects the zone's 2018 weather and the network
+# then responds to the zone's temperature (docs/design.md, "Zone shares of the building load").
 #
 # NREL timestamps are local standard time (UTC-5 all year: the 2018 files have 02:15 on 11 March and a single 01:15 on
 # 4 November) and mark the end of each 15-minute step (the first is 00:15 on 1 January).
@@ -22,7 +25,23 @@
 const OEDI = "https://oedi-data-lake.s3.amazonaws.com/nrel-pds-building-stock/" *
              "end-use-load-profiles-for-us-building-stock"
 const RELEASES = Dict("resstock" => "2024/resstock_amy2018_release_2", "comstock" => "2024/comstock_amy2018_release_1")
-const DEFAULT_UPGRADE = Dict("resstock" => 1, "comstock" => 32)
+const DEFAULT_UPGRADE = Dict("resstock" => [1], "comstock" => [1, 8])
+
+"""
+    upgrade_list(stock, upgrade=nothing)
+
+The upgrades of a sector as a sorted vector: `nothing` gives the stock's default, an integer a single upgrade, and a
+vector or a string such as "1,8" several upgrades. The increases of several upgrades are summed, which is right
+only when no building takes more than one.
+"""
+upgrade_list(stock, ::Nothing) = DEFAULT_UPGRADE[stock]
+upgrade_list(stock, upgrade::Integer) = [Int(upgrade)]
+upgrade_list(stock, upgrade::AbstractVector) = sort!(unique(Int.(upgrade)))
+upgrade_list(stock, upgrade::AbstractString) = upgrade_list(stock, parse.(Int, strip.(split(upgrade, ","))))
+upgrade_list(stock) = upgrade_list(stock, nothing)
+
+"""The upgrades as text, e.g. "1+8"."""
+upgrade_label(upgrades) = join(upgrades, "+")
 const BUILDING_TYPES = Dict(
     "resstock" => ["mobile_home", "single-family_detached", "single-family_attached",
                    "multi-family_with_2_-_4_units", "multi-family_with_5plus_units"],
@@ -76,9 +95,13 @@ end
 """
     download_aggregates(stock, upgrade, cache_dir; building_types=nothing, verbose=true)
 
-Download the NYISO aggregates of one upgrade to <cache_dir>/<stock>/upgrade=<n>/, skipping complete files.
+Download the NYISO aggregates of one upgrade to <cache_dir>/<stock>/upgrade=<n>/, skipping complete files. Given a
+vector of upgrades, download each and return all the paths.
 """
-function download_aggregates(stock, upgrade, cache_dir; building_types=nothing, verbose=true)
+download_aggregates(stock, upgrades::AbstractVector, cache_dir; kw...) =
+    reduce(vcat, [download_aggregates(stock, u, cache_dir; kw...) for u in upgrades])
+
+function download_aggregates(stock, upgrade::Integer, cache_dir; building_types=nothing, verbose=true)
     out = joinpath(cache_dir, stock, "upgrade=$upgrade")
     paths = String[]
     for bt in something(building_types, BUILDING_TYPES[stock])
@@ -211,10 +234,10 @@ function target_hours(months=nothing; year::Integer=NREL_YEAR)
     return local_hours .+ STANDARD_OFFSET
 end
 
-"""A trained building network for one sector and upgrade (`load_model` reads one)."""
+"""A trained building network for one sector and its upgrades (`load_model` reads one)."""
 struct SectorModel
     stock::String
-    upgrade::Int
+    upgrade::Vector{Int}              # the upgrades, whose increases are summed
     zone_shares::Dict{String, Float64}    # zone -> share of the added load (sums to 1); weights training temperature
     zone_scale::Dict{String, Float64}     # zone -> multiplier of the network's output
     ensemble::Ensemble

@@ -58,7 +58,11 @@ function cli_settings(; testing::Bool=false)
                    "temperature of every zone in neighbor_weights.csv"
             action = :command
         "download-stock"
-            help = "download NREL NYISO aggregates for one upgrade"
+            help = "download NREL NYISO aggregates for one or more upgrades"
+            action = :command
+        "county-increase"
+            help = "add or replace one upgrade's rows in a county table (such as src/data/county_increase.csv), " *
+                   "computed from NREL's New York annual results"
             action = :command
         "train-baseline"
             help = "train the baseline network"
@@ -103,10 +107,25 @@ function cli_settings(; testing::Bool=false)
             range_tester = in(keys(RELEASES))
             help = "resstock or comstock"
         "--upgrade"
-            arg_type = Int
-            help = "default: resstock 1, comstock 32"
+            help = "an upgrade, or several joined by commas, such as 1,8, whose increases are summed; list only " *
+                   "upgrades that apply to different buildings (default: resstock 1, comstock 1,8)"
         "--cache-dir"
             required = true
+    end
+    @add_arg_table! s["county-increase"] begin
+        "--stock"
+            required = true
+            range_tester = in(keys(RELEASES))
+            help = "resstock or comstock"
+        "--upgrade"
+            arg_type = Int
+            required = true
+        "--cache-dir"
+            required = true
+            help = "where the annual results are downloaded (<cache-dir>/<stock>/annual/)"
+        "--table"
+            required = true
+            help = "the county table to update"
     end
     @add_arg_table! s["train-baseline"] begin
         "--load"
@@ -131,8 +150,8 @@ function cli_settings(; testing::Bool=false)
             range_tester = in(keys(RELEASES))
             help = "resstock or comstock"
         "--upgrade"
-            arg_type = Int
-            help = "default: resstock 1, comstock 32"
+            help = "an upgrade, or several joined by commas, such as 1,8, whose increases are summed; list only " *
+                   "upgrades that apply to different buildings (default: resstock 1, comstock 1,8)"
         "--cache-dir"
             required = true
             help = "where download-stock put the aggregates"
@@ -233,16 +252,23 @@ function run_command(args::AbstractVector{<:AbstractString}; testing::Bool=false
         write_table(a["out"], zones)
         println("$(a["out"]): $(thousands(nrow(zones))) hours, $(ncol(zones) - 1) zones")
     elseif cmd == "download-stock"
-        upgrade = something(a["upgrade"], DEFAULT_UPGRADE[a["stock"]])
+        upgrade = upgrade_list(a["stock"], a["upgrade"])
         paths = download_aggregates(a["stock"], upgrade, a["cache-dir"])
-        println("$(length(paths)) files in $(dirname(first(paths)))")
+        println("$(length(paths)) files in $(join(unique(dirname.(paths)), ", "))")
+    elseif cmd == "county-increase"
+        stock, upgrade = a["stock"], a["upgrade"]
+        baseline = stock == "comstock" ? download_annual(stock, 0, a["cache-dir"]) : nothing
+        t = county_increase(stock, download_annual(stock, upgrade, a["cache-dir"]); baseline_file=baseline)
+        update_county_table(a["table"], stock, upgrade, t)
+        twh = round(sum(t.annual_mwh) / 1e6; digits=3)
+        println("$(a["table"]): $(nrow(t)) counties for $stock upgrade $upgrade, $twh TWh a year")
     elseif cmd == "train-baseline"
         m = fit_baseline(read_load(a["load"]), read_zonal_temperature(a["temperature"]);
                          years=a["years"] === nothing ? nothing : years_arg(a["years"]), seeds=0:(a["seeds"] - 1))
         save_model(a["out"], m)
         println("wrote $(a["out"])")
     elseif cmd == "train-buildings"
-        upgrade = something(a["upgrade"], DEFAULT_UPGRADE[a["stock"]])
+        upgrade = upgrade_list(a["stock"], a["upgrade"])
         paths = download_aggregates(a["stock"], upgrade, a["cache-dir"])
         m = fit_sector(a["stock"], upgrade, read_increase(paths), read_zonal_temperature(a["temperature"]),
                        zone_target(a["stock"], upgrade); target_months=target_months(a["stock"]),

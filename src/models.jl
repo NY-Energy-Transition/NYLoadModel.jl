@@ -13,8 +13,9 @@ function load_model(path::AbstractString)
         return BaselineModel(String.(d["zones"]), e, Int.(d["train_years"]), d["timezone"], d["holidays"])
     elseif d["kind"] == "buildings"
         tofloat(x) = Dict(String(k) => Float64(v) for (k, v) in x)
-        return SectorModel(d["stock"], d["upgrade"], tofloat(d["zone_shares"]), tofloat(d["zone_scale"]), e,
-                           Dict{String, Any}(String(k) => v for (k, v) in get(d, "info", Dict())))
+        info = Dict{String, Any}(String(k) => v for (k, v) in get(d, "info", Dict()))
+        return SectorModel(d["stock"], upgrade_list(d["stock"], d["upgrade"]), tofloat(d["zone_shares"]),
+                           tofloat(d["zone_scale"]), e, info)
     end
     throw(ArgumentError("$path: unknown kind of model $(repr(d["kind"]))"))
 end

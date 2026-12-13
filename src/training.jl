@@ -215,7 +215,7 @@ Train a building model on the hours where the increase (from `read_increase`) an
 with each hour's temperature the mean over zones weighted by `zone_target`, then scale each zone so its total over
 the target period of 2018 equals its target (MWh; `zone_target`).
 """
-function fit_sector(stock::AbstractString, upgrade::Integer, increase::AbstractDataFrame, temp::AbstractDataFrame,
+function fit_sector(stock::AbstractString, upgrade, increase::AbstractDataFrame, temp::AbstractDataFrame,
                     zone_target::AbstractDict; target_months=nothing, seeds=SEEDS, verbose::Bool=true,
                     max_iter::Integer=MAX_ITER)
     target = Dict(z => Float64(get(zone_target, z, 0.0)) for z in ZONES)
@@ -227,10 +227,11 @@ function fit_sector(stock::AbstractString, upgrade::Integer, increase::AbstractD
                          Not("time"))
     nrow(data) > 0 ||
         throw(ArgumentError("no hours where the building data and the temperature overlap (2018 is needed)"))
-    verbose && println("$stock upgrade $upgrade: $(thousands(nrow(data))) hours, " *
+    upgrades = upgrade_list(stock, upgrade)
+    verbose && println("$stock upgrade $(upgrade_label(upgrades)): $(thousands(nrow(data))) hours, " *
                        "$(round(sum(data.y) / 1e6; digits=1)) TWh at full adoption")
     e = fit_ensemble(data, building_feature_names(), ["y"]; seeds, max_iter, verbose)
-    m = SectorModel(String(stock), Int(upgrade), shares, Dict(z => 1.0 for z in ZONES), e, Dict{String, Any}())
+    m = SectorModel(String(stock), upgrades, shares, Dict(z => 1.0 for z in ZONES), e, Dict{String, Any}())
     calibrate_scale!(m, temp, target; target_months)
     hours = target_hours(target_months)
     period = at_times(select(increase, "time", "increase_MW"), hours).increase_MW
