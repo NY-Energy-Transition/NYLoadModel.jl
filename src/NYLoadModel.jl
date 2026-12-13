@@ -46,6 +46,7 @@ include("levels.jl")
 include("sienna.jl")
 include("build.jl")
 include("training.jl")
+include("regions.jl")
 include("cli.jl")
 
 end
