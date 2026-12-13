@@ -20,8 +20,7 @@ ACORN's load has four components, and this package writes three of them:
 - EV: not yet included. An ACORN run keeps its own `load_ev` files.
 
 An electrification level of 1 is full adoption: every building in the NYISO region takes the upgrades that apply to
-it. The level is
-set in one of two places:
+it. The level is set in one of two places:
 - in the series: `build` multiplies each zone's full-adoption load by the zone's level. The levels are given
   directly, or calibrated so that the upgrade adds a target annual energy (TWh) in one weather year, such as the
   energy that building electrification adds in an Electrification Futures Study (EFS) scenario. Levels can differ by
@@ -32,6 +31,29 @@ set in one of two places:
 
 The baseline series is at the load level of the network's last training year (2019 with the commands below), so a
 `load_scaling` of 1.0 for `base` keeps that load level and 1.1 raises every hour by 10%.
+
+The `levels` command writes ACORN's `load_scaling` (base, res, com and ev) for series at full adoption. A
+component's EFS increase is EFS's increase from 2018 to a model year (`--efs-year`) in that component's end uses:
+space heating and cooling, and water heating, for res and com, and light-duty vehicles for ev. The levels are set in
+one of two ways:
+- from a target load series in one weather year, such as the demand of the GenX case behind a portfolio. Each of
+  res, com and ev takes the same share of the target's annual energy as its EFS increase is of EFS's total in the
+  model year, and the baseline takes the rest, so New York's annual energy equals the target's;
+- component by component: each of res, com and ev is a percentage of full adoption (`--res 40%`) or a multiple of
+  its EFS increase (`efs`, or `efs:2` for twice it). With `--efs`, a component not given is `efs`. Levels relative to
+  EFS are computed in 2012 weather, EFS's weather year.
+
+The ev level scales the run's `load_ev` series, which `levels` takes to be full adoption. A target, or an ev level
+relative to EFS, needs that series as `--ev-series`. In the second way, `--base` sets the baseline's level. By
+default it is 1 without `--efs`; with `--efs`, the baseline takes EFS's increase in every other end use. With a
+target, the baseline takes the rest, and `--base` has no effect.
+
+EFS's energy is multiplied by a factor before it is divided by a component's full-adoption energy. With a target,
+the factor makes EFS's total in the model year equal the target's energy. Otherwise it makes EFS's 2018 total equal
+the baseline's energy in 2012 weather, so that each EFS increase is the same fraction of the baseline's energy as it
+is of EFS's 2018 total; `--scale` sets another factor. An electrification level (res, com or ev) set from EFS or a
+target is at most 1, since a level above 1 would mean more than full adoption. The energy beyond full adoption goes to
+the baseline and takes the baseline's hourly shape; with `--base` set to a number, it is dropped.
 
 For New York's neighbors in ACORN (ISO-NE, PJM and Ontario's IESO), ny-load-model writes one file per weather year
 with each region's total hourly load (`neighbor_load_<year>.csv`), from one network per region ("Neighboring regions"
@@ -365,6 +387,36 @@ julia --project=. -m NYLoadModel build --temperature zonal_T2C_historical_1980_2
     --comstock-model models/comstock_up01_08.network.json --comstock-level 0.1
 ```
 
+For series at full adoption (`--resstock-level 1 --comstock-level 1`), `levels` writes the run's `load_scaling`.
+Levels from a target or relative to EFS need one EFS scenario's New York profiles. `download-efs` saves the
+scenario's zip (about 300 MB) in `--dir` and writes New York's rows beside it, as `efs_high_moderate_ny.csv` for
+the command below:
+
+```
+julia --project=. -m NYLoadModel download-efs --electrification High --technology Moderate --dir data/efs
+
+# from a GenX case's demand in 2012 weather, model year 2040: levels that match its annual energy. New York's zones
+# are z2 to z9 in the v15 Current Policy case.
+julia --project=. -m NYLoadModel levels --target Demand_data.csv --weather-year 2012 \
+    --target-columns Demand_MW_z2,Demand_MW_z3,Demand_MW_z4,Demand_MW_z5,Demand_MW_z6,Demand_MW_z7,Demand_MW_z8,Demand_MW_z9 \
+    --efs data/efs/efs_high_moderate_ny.csv --efs-year 2040 \
+    --temperature zonal_T2C_historical_1980_2019.csv --baseline-model models/baseline.network.json \
+    --resstock-model models/resstock_up01.network.json --comstock-model models/comstock_up01_08.network.json \
+    --ev-series load_ev_2012.csv --out levels.json
+
+# EFS's increase to 2030, with residential at twice its EFS increase
+julia --project=. -m NYLoadModel levels --efs data/efs/efs_high_moderate_ny.csv --efs-year 2030 --res efs:2 \
+    --temperature zonal_T2C_historical_1980_2019.csv --baseline-model models/baseline.network.json \
+    --resstock-model models/resstock_up01.network.json --comstock-model models/comstock_up01_08.network.json \
+    --ev-series load_ev_2012.csv --out levels.json
+
+# percentages of full adoption, with the baseline at its 2019 level
+julia --project=. -m NYLoadModel levels --res 40% --com 25% --ev 60% --out levels.json
+```
+
+With `--target` or `--efs`, `levels` also prints each component's level, annual energy and peak, and its EFS increase
+times the factor. With percentages alone it prints only the levels.
+
 `build` also writes `load_summary.csv` (annual energy and peak by year and component) to the series directory.
 Saved models are `.network.json` files, which hold each seed's weights, the inputs and their standardization, the
 training years, and the date and Julia version. To build with models trained in Python, convert them first:
@@ -500,7 +552,8 @@ and `julia --project=. -m NYLoadModel <command> --help` lists each command's opt
 | `models` | reading and writing models as `.network.json` files |
 | `baseline` | the baseline network, for NYISO's zones by default or another region's |
 | `buildings` | NREL downloads and the residential and commercial networks |
-| `levels` | electrification levels and their calibration |
+| `efs` | download NREL's Electrification Futures Study profiles for one state; annual energy and increase by end use |
+| `levels` | electrification levels: by zone for the series, and ACORN's `load_scaling` from a target, EFS or adoption percentages |
 | `allocation` | zone shares and bus participation factors |
 | `sienna` | writers for ACORN's series and configs |
 | `build` | weather years in, ACORN files out |
