@@ -1,0 +1,138 @@
+using CSV
+using JSON
+
+const L = NYLoadModel
+
+# Constant hourly series (MW) whose annual energy is known: 1,000 MW for 8,760 hours is 8.76 TWh.
+flat(mw, n=8760) = fill(Float64(mw), n)
+full_series() = Dict("base" => flat(20_000), "res" => flat(5_000), "com" => flat(1_000), "ev" => flat(2_000))
+growth(; total=200.0, base_total=180.0, res=10.0, com=2.0, ev=8.0) =
+    (total=total, base_total=base_total, increase=Dict("res" => res, "com" => com, "ev" => ev), year=2030,
+     base_year=2018)
+
+@testset "electrification levels" begin
+    @testset "annual energy and capped levels" begin
+        @test L.annual_twh(flat(1_000)) ≈ 8.76
+        @test L.annual_twh(flat(1_000, 8784)) ≈ 8.76            # a leap year compares evenly
+        @test L.capped_level(5.0, 10.0) == (0.5, 0.0)
+        @test L.capped_level(15.0, 10.0) == (1.0, 5.0)          # energy above full adoption goes to the baseline
+        @test L.capped_level(-1.0, 10.0) == (0.0, 0.0)
+        @test_throws ArgumentError L.capped_level(1.0, 0.0)
+    end
+
+    @testset "adoption fractions" begin
+        @test L.Adoption(0.3).fraction == 0.3
+        @test_throws ArgumentError L.Adoption(1.2)
+        @test_throws ArgumentError L.Adoption(-0.1)
+    end
+
+    @testset "target_levels match the target's energy" begin
+        full, g = full_series(), growth()
+        target = flat(200e6 / 8760)                           # 200 TWh, EFS's model-year total, so scale = 1
+        r = L.target_levels(target, full, g)
+        @test r.scale ≈ 1.0
+        @test r.levels["res"] ≈ 10 / 43.8
+        @test r.levels["com"] ≈ 2 / 8.76
+        @test r.levels["ev"] ≈ 8 / 17.52
+        @test r.levels["base"] ≈ (200 - 20) / 175.2
+        total = sum(r.levels[c] .* full[c] for c in L.LEVEL_KEYS)
+        @test L.annual_twh(total) ≈ 200
+        @test r.excess_twh == 0
+        @test r.table.component == ["base", "res", "com", "ev", "total", "target"]
+        @test r.table.twh[end - 1] ≈ r.table.twh[end]
+
+        # an increase larger than full adoption caps the level at 1; the baseline takes the rest
+        r = L.target_levels(target, full, growth(ev=30.0))
+        @test r.levels["ev"] == 1.0
+        @test r.excess_twh ≈ 30 - 17.52
+        @test L.annual_twh(sum(r.levels[c] .* full[c] for c in L.LEVEL_KEYS)) ≈ 200
+
+        # a target below EFS's total scales the EFS increases down with it
+        r = L.target_levels(flat(100e6 / 8760), full, g)
+        @test r.scale ≈ 0.5
+        @test r.levels["res"] ≈ 5 / 43.8
+
+        @test_throws ArgumentError L.target_levels(target, delete!(full_series(), "ev"), g)
+    end
+
+    @testset "scenario_levels" begin
+        full, g = full_series(), growth()
+        r = L.scenario_levels(res=L.Adoption(0.5), com=L.Adoption(0.25), ev=L.Adoption(1.0))
+        @test r.levels == Dict("res" => 0.5, "com" => 0.25, "ev" => 1.0, "base" => 1.0)
+        @test r.table === nothing
+        @test L.scenario_levels(res=L.Adoption(0), com=L.Adoption(0), ev=L.Adoption(0), base=1.1).levels["base"] == 1.1
+
+        # relative to EFS: the default scale is the baseline's energy over EFS's 2018 total
+        r = L.scenario_levels(res=L.RelativeToEFS(1.0), com=L.RelativeToEFS(2.0), ev=L.Adoption(0.5);
+                              full=full, growth=g)
+        s = 175.2 / 180
+        @test r.scale ≈ s
+        @test r.levels["res"] ≈ s * 10 / 43.8
+        @test r.levels["com"] ≈ s * 2 * 2 / 8.76
+        @test r.levels["ev"] == 0.5
+        @test r.levels["base"] ≈ s * (200 - 20) / 175.2           # EFS's growth in every other end use
+        @test r.table.component[end] == "total"
+
+        r = L.scenario_levels(res=L.RelativeToEFS(1.0), com=L.Adoption(0), ev=L.Adoption(0);
+                              full=full, growth=g, scale=1.0)
+        @test r.levels["res"] ≈ 10 / 43.8
+
+        @test_throws ArgumentError L.scenario_levels(res=L.RelativeToEFS(1.0), com=L.Adoption(0), ev=L.Adoption(0))
+        @test_throws ArgumentError L.scenario_levels(res=L.RelativeToEFS(1.0), com=L.Adoption(0), ev=L.Adoption(0);
+                                                     growth=g)
+        @test_throws ArgumentError L.scenario_levels(res=0.5, com=L.Adoption(0), ev=L.Adoption(0))
+    end
+
+    @testset "EFS energy and growth" begin
+        dir = mktempdir()
+        rows = DataFrame(Year=Int[], LocalHourID=Int[], Sector=String[], Subsector=String[], LoadMW=Float64[])
+        for (y, heat, other) in ((2018, 100.0, 1_000.0), (2030, 300.0, 1_100.0)), h in 1:8760
+            push!(rows, (y, h, "Residential", "space heating and cooling", heat))
+            push!(rows, (y, h, "Industrial", "other", other))
+        end
+        path = joinpath(dir, "efs_ny.csv")
+        CSV.write(path, rows)
+        efs = L.read_efs(path)
+        @test L.efs_energy(efs, 2018) ≈ 1_100 * 8760 / 1e6
+        @test L.efs_energy(efs, 2030, [("Residential", "space heating and cooling")]) ≈ 300 * 8760 / 1e6
+        @test_throws ArgumentError L.efs_energy(efs, 2050)
+        g = L.efs_growth(efs, 2030)
+        @test g.total ≈ 1_400 * 8760 / 1e6 && g.base_total ≈ 1_100 * 8760 / 1e6
+        @test g.increase["res"] ≈ 200 * 8760 / 1e6
+        @test g.increase["com"] == 0 && g.increase["ev"] == 0
+
+        CSV.write(path, rows[rows.LocalHourID .!= 5, :])
+        @test_throws ArgumentError L.read_efs(path)
+    end
+
+    @testset "levels as load_scaling JSON" begin
+        path = joinpath(mktempdir(), "sub", "levels.json")
+        L.write_levels_json(path, Dict("base" => 1.023812, "res" => 0.20194, "com" => 1.0, "ev" => 0.549349))
+        @test JSON.parsefile(path) == Dict("base" => 1.0238, "res" => 0.2019, "com" => 1.0, "ev" => 0.5493)
+    end
+end
+
+@testset "levels command" begin
+    @test L.parse_level_spec("40%") isa L.Adoption && L.parse_level_spec("40%").fraction ≈ 0.4
+    @test L.parse_level_spec("efs").factor == 1.0
+    @test L.parse_level_spec(" efs:1.5 ").factor == 1.5
+    @test_throws ArgumentError L.parse_level_spec("0.4")
+
+    out = joinpath(mktempdir(), "levels.json")
+    redirect_stdout(devnull) do
+        L.run_command(["levels", "--res", "40%", "--com", "25%", "--ev", "100%", "--out", out]; testing=true)
+    end
+    @test JSON.parsefile(out) == Dict("base" => 1.0, "res" => 0.4, "com" => 0.25, "ev" => 1.0)
+    redirect_stdout(devnull) do
+        L.run_command(["levels", "--res", "0%", "--com", "0%", "--ev", "50%", "--base", "1.05", "--out", out];
+                      testing=true)
+    end
+    @test JSON.parsefile(out)["base"] == 1.05
+
+    # a level relative to EFS needs EFS; --target sets every level and needs EFS to split it
+    @test_throws ArgumentError L.run_command(["levels", "--res", "efs", "--com", "0%", "--ev", "0%", "--out", out];
+                                             testing=true)
+    @test_throws ArgumentError L.run_command(["levels", "--com", "0%", "--ev", "0%", "--out", out]; testing=true)
+    @test_throws ArgumentError L.run_command(["levels", "--target", "t.csv", "--res", "40%", "--out", out];
+                                             testing=true)
+end
