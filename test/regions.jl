@@ -59,12 +59,14 @@ end
     end
 
     @testset "fit_region: one zone, the region's calendar and years" begin
-        m = R.fit_region(loads["IESO"], zt, "IESO"; years=[2015], seeds=(0,), verbose=false, max_iter=3)
+        stopped = (:warn, r"stopped at 3 epochs")      # max_iter=3 keeps the test short
+        m = @test_logs stopped R.fit_region(loads["IESO"], zt, "IESO"; years=[2015], seeds=(0,), verbose=false,
+                                            max_iter=3)
         @test m.zones == ["IESO"] && m.train_years == [2015] && R.default_year(m) == 2015
         @test m.timezone == "America/Toronto" && m.holidays == "ON"
         @test m.ensemble.features == R.baseline_feature_names(["IESO"])
         @test m.ensemble.features[3:4] == ["T2C_IESO", "T24_IESO"]
-        p = R.fit_region(loads["PJM"], zt, "PJM"; seeds=(0,), verbose=false, max_iter=3)
+        p = @test_logs stopped R.fit_region(loads["PJM"], zt, "PJM"; seeds=(0,), verbose=false, max_iter=3)
         @test p.train_years == [2016]                   # the default years that the data cover: 2014, 2016-2019
         @test p.timezone == R.NY_TZ && p.holidays == "US"
         @test R.model_region(p) == "PJM"
