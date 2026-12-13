@@ -144,3 +144,8 @@ def has_full_year(temp: pd.DataFrame, year: int) -> bool:
     t = temp.index
     n = int(((t.year == year) & ~((t.month == 2) & (t.day == 29))).sum())
     return n == 8760 and not np.isnan(temp[t.year == year].to_numpy()).any()
+
+
+def complete_years(temp: pd.DataFrame) -> list[int]:
+    """The years of which `temp` has all 8,760 standard hours, with no NaN (has_full_year)."""
+    return [int(y) for y in sorted(set(temp.index.year)) if has_full_year(temp, y)]

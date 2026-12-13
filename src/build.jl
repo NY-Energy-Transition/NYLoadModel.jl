@@ -4,7 +4,8 @@
     build(temperature, years, series_dir; config_dir=nothing, baseline=nothing, sectors=Dict(), sector_levels=Dict(),
           calendar_year=SIENNA_YEAR, baseline_year=nothing, var="T2C", verbose=true)
 
-Write load_<component>_<year>.csv for each weather year in `years` and, if `config_dir` is given, the configs.
+Write load_<component>_<year>.csv for each weather year in `years` (`nothing`: every year the temperature covers
+completely, `complete_years`) and, if `config_dir` is given, the configs.
 
 `temperature` is a path to a zonal temperature file (`read_zonal_temperature`) or a wide table. `sectors` maps
 "resstock" and "comstock" to a `SectorModel`, and `sector_levels` maps them to a level Dict by zone. `calendar_year`
@@ -16,6 +17,7 @@ function build(temperature, years, series_dir::AbstractString; config_dir=nothin
                sectors=Dict{String, SectorModel}(), sector_levels=Dict{String, Any}(), calendar_year=SIENNA_YEAR,
                baseline_year=nothing, var::AbstractString="T2C", verbose::Bool=true)
     temp = temperature isa AbstractDataFrame ? temperature : read_zonal_temperature(temperature; var)
+    years === nothing && (years = complete_years(temp))
     baseline === nothing && isempty(sectors) &&
         throw(ArgumentError("no baseline or building model given: nothing to build"))
     missing_levels = sort(collect(setdiff(keys(sectors), keys(sector_levels))))

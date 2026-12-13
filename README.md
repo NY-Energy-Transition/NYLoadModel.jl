@@ -393,8 +393,9 @@ ny-load-model train-buildings --stock comstock --cache-dir data/nrel \
 ny-load-model calibrate --model models/resstock_up01.pkl --temperature zonal_T2C_historical_1980_2019.csv \
     --year 2012 --target-twh targets_res.csv --out levels_res.csv
 
-# sienna_ny files for every weather year
-ny-load-model build --temperature zonal_T2C_historical_1980_2019.csv --years 1980-2019 \
+# sienna_ny files for every weather year the temperature file covers completely (1981-2019 here, since the file
+# starts an hour into 1980); --years also takes a list such as 1981-2000,2005
+ny-load-model build --temperature zonal_T2C_historical_1980_2019.csv --years all \
     --series-dir time_series/historical --config-dir runs/<run>/config/load \
     --baseline-model models/baseline.pkl \
     --resstock-model models/resstock_up01.pkl --resstock-level levels_res.csv \
