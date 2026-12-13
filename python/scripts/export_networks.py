@@ -1,7 +1,7 @@
 """Write saved networks (the Python package's pickles) as JSON that the Julia version reads.
 
 Usage, from the repository root:
-    uv run python scripts/export_networks.py models/baseline_airport.pkl models/resstock_up01.pkl ...
+    uv run --project python python/scripts/export_networks.py models/baseline_airport.pkl models/resstock_up01.pkl ...
 
 For each <name>.pkl this writes <name>.network.json next to it: the kind of model and its fields (zones, training
 years, time zone and holiday calendar for a baseline model; stock, upgrade, zone shares and zone scales for a building

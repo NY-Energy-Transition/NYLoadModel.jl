@@ -33,8 +33,8 @@ YEARS="${YEARS:-2002-2019}"
 OUT="${OUT:-models/tgw}"
 LOAD="${LOAD:-data/nyiso/load_2002_2019.parquet}"
 T="$OUT/temperature.parquet"
-CLI=.venv/bin/ny-load-model
-PY=.venv/bin/python
+CLI=python/.venv/bin/ny-load-model
+PY=python/.venv/bin/python
 
 # SLURM counts each physical core as two CPUs on Hopper, so run one thread per core.
 THREADS=$(( ${SLURM_CPUS_PER_TASK:-2} / 2 ))
@@ -68,7 +68,8 @@ HOLD_DIR="$OUT/holdout_inputs"
 mkdir -p "$HOLD_DIR"
 ln -sf "$(realpath "$LOAD")" "$HOLD_DIR/load.parquet"
 ln -sf "$(realpath "$T")" "$HOLD_DIR/temp.parquet"
-step "baseline without $HOLDOUT" "$PY" scripts/smoke_baseline.py "$HOLD_DIR" "$HOLDOUT" | tee "$OUT/holdout_$HOLDOUT.txt"
+step "baseline without $HOLDOUT" "$PY" python/scripts/smoke_baseline.py "$HOLD_DIR" "$HOLDOUT" \
+    | tee "$OUT/holdout_$HOLDOUT.txt"
 
 for spec in "resstock 1 resstock_up01" "comstock 32 comstock_up32" "comstock 31 comstock_up31"; do
     set -- $spec
@@ -76,5 +77,5 @@ for spec in "resstock 1 resstock_up01" "comstock 32 comstock_up32" "comstock 31 
         --seeds "$SEEDS" --out "$OUT/$3.pkl"
 done
 
-step "check" "$PY" scripts/hopper/check_tgw.py "$OUT" | tee "$OUT/check.txt"
+step "check" "$PY" python/scripts/hopper/check_tgw.py "$OUT" | tee "$OUT/check.txt"
 echo "$(date '+%F %T') done"

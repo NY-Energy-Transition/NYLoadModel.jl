@@ -1,6 +1,6 @@
 """Smoke test: train the baseline on one airport per zone (NOAA ISD), 2004-2019 without the test year, and score it.
 
-Usage: python -I scripts/smoke_baseline.py <dir with load.parquet and temp.parquet> [test year, default 2016]
+Usage: python -I python/scripts/smoke_baseline.py <dir with load.parquet and temp.parquet> [test year, default 2016]
 
 The inputs are wide hourly UTC tables (zones A-K) from the day-of-week experiment of 2026-12-08. The test year is
 scored with its own year as the year input (it lies between training years).

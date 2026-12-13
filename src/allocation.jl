@@ -48,7 +48,7 @@ function shipped_county_increase(stock::AbstractString, upgrade=nothing)
     t = package_table("county_increase.csv")
     t = t[(t.stock .== stock) .& (t.upgrade .== upgrade), :]
     nrow(t) == 0 && throw(KeyError("no county table for $stock upgrade $upgrade: add it with " *
-                                   "scripts/make_county_increase.py"))
+                                   "python/scripts/make_county_increase.py"))
     return select(t, Not(["stock", "upgrade"]))
 end
 

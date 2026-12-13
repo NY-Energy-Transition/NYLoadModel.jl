@@ -1,5 +1,5 @@
 # Trains a baseline in Julia without one year and scores it on that year's observed load: the Julia counterpart of
-# scripts/smoke_baseline.py, for comparing Julia's training with Python's.
+# python/scripts/smoke_baseline.py, for comparing Julia's training with Python's.
 #
 # Usage, from the repository root:
 #     julia --project=. test/parity/holdout_baseline.jl <load> <temperature> [test year] [model file]

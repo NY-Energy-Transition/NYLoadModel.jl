@@ -28,7 +28,7 @@ MODELS="${MODELS:-models/tgw}"
 OUT="${OUT:-models/tgw/series}"
 RESSTOCK="${RESSTOCK:-resstock_up01.pkl}"
 COMSTOCK="${COMSTOCK:-comstock_up32.pkl}"
-CLI=.venv/bin/ny-load-model
+CLI=python/.venv/bin/ny-load-model
 
 # SLURM counts each physical core as two CPUs on Hopper; the networks need only one thread.
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1

@@ -1,7 +1,7 @@
 """Reference tables from the Python load readers for the Julia port's parity check (compare_readers.jl).
 
 Usage, from the repository root:
-    uv run python test/parity/write_readers_python.py <raw data directory> <output directory> [sources...]
+    uv run --project python test/parity/write_readers_python.py <raw data directory> <output directory> [sources...]
 The raw data directory holds one folder per source (nyiso, isone, ieso, ferc714, pjm), each the folder given to that
 source's download command as --zip-dir or --raw-dir. Without sources, the script writes all five. The pjm table is made
 from Data Miner data and must not leave the lab, nor may the shape this script prints for it.

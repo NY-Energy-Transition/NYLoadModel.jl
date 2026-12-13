@@ -123,8 +123,8 @@ but the other two diverged. Their daily mean load first exceeded 1.5 times the o
 In the 2019 test, the weekly profile (mean load for each of the 168 hours of the week) had a root-mean-square error of
 214 MW, and weekday minus weekend load was 1,398 MW against 1,356 MW observed.
 
-The package's smoke test (`scripts/smoke_baseline.py`, the same data, 2016 held out, run 2026-12-08) scores the mean
-of the three networks rather than each one: NYCA 1.85% (bias +0.14%), zone D 5.1%. Its previous-24-hour mean uses
+The package's smoke test (`python/scripts/smoke_baseline.py`, the same data, 2016 held out, run 2026-12-08) scores the
+mean of the three networks rather than each one: NYCA 1.85% (bias +0.14%), zone D 5.1%. Its previous-24-hour mean uses
 whatever previous hours exist (the first hour of the record uses its own temperature), where the experiment required
 18 of the 24; this changes only the first day of the record. With the networks trained on TGW temperatures instead of
 airport temperatures, and on NYISO load for 2002-2019 instead of 2004-2019 (`scripts/hopper/train_tgw.sbatch`, run
@@ -285,7 +285,7 @@ The GenX case's neighbor zones are NENG_Rest (all of ISO-NE), PJM_East (IPM regi
   assigned whole to one zone by the zones' names. PJM's transmission zones take the counties EIA-861 lists for
   their distribution utilities; a county listed by two to four zones is assumed to have its people split evenly
   among them. Ontario takes GeoNames' places of more than 15,000 people, since Statistics Canada's site returned a
-  security-check page to scripted downloads. `scripts/make_neighbor_weights.py` gives the rules.
+  security-check page to scripted downloads. `python/scripts/make_neighbor_weights.py` gives the rules.
 - Vivek (2026-12-09) also decided that IESO is one zone, so its load is Ontario Demand, and that PJM_Rest takes day
   of week and holidays in Eastern time, like the other neighbors, although ComEd is in Central time.
 
@@ -334,12 +334,12 @@ The GenX case's neighbor zones are NENG_Rest (all of ISO-NE), PJM_East (IPM regi
    Proposed on 2026-12-11 and not yet decided: since the network needs only PJM's total, it would be trained on FERC
    Form 714's public series (`ferc714.py`) for 2014 and 2016-2019, the full years after EKPC joined in June 2013
    except 2015. Vivek (2026-12-11) asked first to train the network on both series and compare the two over the
-   historical period and TGW's projections; `scripts/compare_pjm_sources.py` does this, inside the lab. Neither the network nor the total it predicts would be derived from Data Miner, so PJM's terms would
-   not restrict sharing them; PUDL's license requires attribution. Two other public sources are shorter. EIA-930's
-   PJM subregions are the same 20 transmission zones (codes AE, AEP, AP, ATSI, BC, CE, DAY, DEOK, DOM, DPL, DUQ,
-   EKPC, JC, ME, PE, PEP, PL, PN, PS and RECO in EIA930_Reference_Tables.xlsx), but start on 1 July 2018, only 18
-   months before TGW's historical run ends. EIA-930's PJM total starts in July 2015 and is about 2% higher than
-   FERC's ("Neighboring regions' load data").
+   historical period and TGW's projections; `python/scripts/compare_pjm_sources.py` does this, inside the lab. Neither
+   the network nor the total it predicts would be derived from Data Miner, so PJM's terms would not restrict sharing
+   them; PUDL's license requires attribution. Two other public sources are shorter. EIA-930's PJM subregions are the
+   same 20 transmission zones (codes AE, AEP, AP, ATSI, BC, CE, DAY, DEOK, DOM, DPL, DUQ, EKPC, JC, ME, PE, PEP, PL, PN,
+   PS and RECO in EIA930_Reference_Tables.xlsx), but start on 1 July 2018, only 18 months before TGW's historical run
+   ends. EIA-930's PJM total starts in July 2015 and is about 2% higher than FERC's ("Neighboring regions' load data").
 
    Still open: how PJM's load is split between PJM_East and PJM_Rest, to be settled with the scaling to GenX's
    demand. The PJM_East and PJM_Rest series can be shared only if the split uses no Data Miner data.

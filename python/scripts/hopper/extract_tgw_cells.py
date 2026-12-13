@@ -1,12 +1,13 @@
 """Hourly 2 m air temperature at chosen TGW grid cells, for one TGW experiment.
 
-Usage, from the repository root on Hopper, in an environment installed with `uv sync --extra parquet --extra tgw`:
-    .venv/bin/python scripts/hopper/extract_tgw_cells.py <TGW directory> <experiment> <cell table> <out .parquet> \\
-        [--max-files N]
+Usage, from the repository root on Hopper, in an environment installed with
+`uv sync --project python --extra parquet --extra tgw`:
+    python/.venv/bin/python python/scripts/hopper/extract_tgw_cells.py <TGW directory> <experiment> <cell table> \\
+        <out .parquet> [--max-files N]
 extract_tgw_cells.sbatch runs it for all nine experiments.
 
 <TGW directory> holds one folder per experiment (e.g. historical_1980_2019, rcp85hotter_2060_2099), each with weekly
-files hourly/tgw_wrf_<scenario>_hourly_<start>.nc. <cell table> is src/ny_load_model/data/neighbor_weights.csv (or
+files hourly/tgw_wrf_<scenario>_hourly_<start>.nc. <cell table> is src/data/neighbor_weights.csv (or
 any table with columns x and y holding 1-based west_east and south_north indices); every distinct (x, y) in it is
 extracted. --max-files reads only the first N files, for a quick test.
 
