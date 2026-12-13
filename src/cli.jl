@@ -29,6 +29,20 @@ function read_levels(value::AbstractString)
     return Dict(zip(t.zone, Float64.(t.level)))
 end
 
+"""
+    parse_level_spec(s)
+
+A component's level setting on the command line: a percentage such as "40%" (`Adoption`), or "efs" or
+"efs:<factor>" (`RelativeToEFS`).
+"""
+function parse_level_spec(s::AbstractString)
+    s = strip(s)
+    endswith(s, "%") && return Adoption(parse(Float64, s[1:end-1]) / 100)
+    s == "efs" && return RelativeToEFS(1.0)
+    startswith(s, "efs:") && return RelativeToEFS(parse(Float64, s[5:end]))
+    throw(ArgumentError("a level is a percentage such as 40%, or efs or efs:<factor>, not $(repr(s))"))
+end
+
 """The settings for the command line. With `testing`, a parse error throws rather than exiting."""
 function cli_settings(; testing::Bool=false)
     kw = testing ? (; exc_handler=ArgParse.debug_handler, exit_after_help=false) : (;)
@@ -72,6 +86,14 @@ function cli_settings(; testing::Bool=false)
             action = :command
         "calibrate"
             help = "electrification levels that meet target annual increments"
+            action = :command
+        "download-efs"
+            help = "download one scenario of NREL's Electrification Futures Study load profiles and keep one " *
+                   "state's rows"
+            action = :command
+        "levels"
+            help = "ACORN's load_scaling levels (base, res, com, ev): from a target load series (--target), or " *
+                   "for each component relative to EFS or as a percentage of full adoption"
             action = :command
         "build"
             help = "write sienna_ny load series and configs for weather years"
@@ -190,6 +212,59 @@ function cli_settings(; testing::Bool=false)
             required = true
             help = "CSV file of zone and level"
     end
+    @add_arg_table! s["download-efs"] begin
+        "--electrification"
+            default = "High"
+            range_tester = in(EFS_ELECTRIFICATION)
+            help = "Reference, Medium or High"
+        "--technology"
+            default = "Moderate"
+            range_tester = in(EFS_TECHNOLOGY)
+            help = "Slow, Moderate or Rapid"
+        "--state"
+            default = "NY"
+        "--dir"
+            required = true
+            help = "where the zip and the state's rows are written"
+    end
+    @add_arg_table! s["levels"] begin
+        "--target"
+            help = "hourly target load (MW), a CSV file such as a GenX case's Demand_data.csv"
+        "--target-columns"
+            help = "the target's columns to sum, joined by commas (New York's zones)"
+        "--weather-year"
+            arg_type = Int
+            default = EFS_WEATHER_YEAR
+            help = "weather year of the target; levels relative to EFS use EFS's, 2012"
+        "--efs"
+            help = "one state's EFS profiles, from download-efs"
+        "--efs-year"
+            arg_type = Int
+            help = "EFS model year (2020, 2024, 2030, 2040 or 2050)"
+        "--res"
+            help = "residential level: a percentage of full adoption such as 40%, or efs or efs:<factor> " *
+                   "(default efs when --efs is given)"
+        "--com"
+            help = "commercial level, as --res"
+        "--ev"
+            help = "EV level, as --res"
+        "--base"
+            help = "baseline level: a number, or efs (EFS's growth in every other end use; the default when " *
+                   "--efs is given, otherwise 1)"
+        "--scale"
+            arg_type = Float64
+            help = "factor on EFS's energy (default: the baseline's energy in 2012 weather over EFS's 2018 total)"
+        "--temperature"
+            help = "zonal temperature covering the weather year"
+        "--baseline-model"
+        "--resstock-model"
+        "--comstock-model"
+        "--ev-series"
+            help = "hourly EV load at full adoption, a CSV file with zone columns (ACORN's load_ev_<year>.csv)"
+        "--out"
+            required = true
+            help = "levels as a JSON object with keys base, res, com and ev"
+    end
     @add_arg_table! s["build"] begin
         "--temperature"
             required = true
@@ -273,7 +348,7 @@ function run_command(args::AbstractVector{<:AbstractString}; testing::Bool=false
     parsed === nothing && return 0                   # --help, when testing
     cmd = parsed["%COMMAND%"]
     a = parsed[cmd]
-    if startswith(cmd, "download-") && cmd != "download-stock"
+    if startswith(cmd, "download-") && !(cmd in ("download-stock", "download-efs"))
         first_year, last_year = extrema(years_arg(a["years"]))
         if cmd == "download-nyiso"
             NYISO.download(first_year, last_year, a["zip-dir"])
@@ -338,6 +413,11 @@ function run_command(args::AbstractVector{<:AbstractString}; testing::Bool=false
         show(stdout, MIME("text/plain"), transform(table, "level" => (l -> round.(l; digits=4)) => "level");
              summary=false, eltypes=false)
         println()
+    elseif cmd == "download-efs"
+        path = download_efs(a["electrification"], a["technology"], a["dir"]; state=a["state"])
+        println("wrote $path")
+    elseif cmd == "levels"
+        run_levels(a)
     elseif cmd == "build"
         sectors, sector_levels = Dict{String, SectorModel}(), Dict{String, Any}()
         for name in ("resstock", "comstock")
@@ -385,3 +465,50 @@ function run_command(args::AbstractVector{<:AbstractString}; testing::Bool=false
 end
 
 (@main)(args) = run_command(args)
+
+"""The `levels` command."""
+function run_levels(a)
+    a["efs"] !== nothing && a["efs-year"] === nothing && throw(ArgumentError("--efs needs --efs-year"))
+    growth = a["efs"] === nothing ? nothing : efs_growth(read_efs(a["efs"]), a["efs-year"])
+    given = Dict(c => a[c] === nothing ? nothing : parse_level_spec(a[c]) for c in ("res", "com", "ev"))
+    target = a["target"] !== nothing
+    target && any(!isnothing, values(given)) &&
+        throw(ArgumentError("--res, --com and --ev do not apply with --target, which sets every level"))
+    if !target
+        for (c, v) in given
+            v === nothing || continue
+            growth === nothing && throw(ArgumentError("give --$c, or --efs and --efs-year"))
+            given[c] = RelativeToEFS(1.0)
+        end
+    end
+    base = a["base"] in (nothing, "efs") ? nothing : parse(Float64, a["base"])
+    efs_based = any(v -> v isa RelativeToEFS, values(given)) || (base === nothing && growth !== nothing)
+    full = nothing
+    if target || efs_based
+        !target && a["weather-year"] != EFS_WEATHER_YEAR &&
+            throw(ArgumentError("levels relative to EFS are set in EFS's weather year, $EFS_WEATHER_YEAR"))
+        a["temperature"] === nothing && throw(ArgumentError("--temperature is needed"))
+        load(k) = a[k] === nothing ? nothing : load_model(a[k])
+        ev = a["ev-series"] === nothing ? nothing : CSV.read(a["ev-series"], DataFrame)
+        full = full_adoption_series(read_zonal_temperature(a["temperature"]), a["weather-year"];
+                                    baseline=load("baseline-model"), resstock=load("resstock-model"),
+                                    comstock=load("comstock-model"), ev)
+    end
+    r = if target
+        growth === nothing && throw(ArgumentError("--target needs --efs and --efs-year, to split it by end use"))
+        a["target-columns"] === nothing && throw(ArgumentError("--target needs --target-columns"))
+        t = CSV.read(a["target"], DataFrame)
+        cols = String.(strip.(split(a["target-columns"], ",")))
+        target_levels(vec(sum(Matrix{Float64}(t[!, cols]); dims=2)), full, growth)
+    else
+        scenario_levels(; res=given["res"], com=given["com"], ev=given["ev"], base, full, growth, scale=a["scale"])
+    end
+    write_levels_json(a["out"], r.levels)
+    println("levels: " * join(["$k $(round(r.levels[k]; digits=4))" for k in LEVEL_KEYS], ", ") *
+            (r.scale === nothing ? "" : "; EFS scaled by $(round(r.scale; digits=4))"))
+    if r.table !== nothing
+        show(stdout, MIME("text/plain"), r.table; summary=false, eltypes=false)
+        println()
+    end
+    println("wrote $(a["out"])")
+end
