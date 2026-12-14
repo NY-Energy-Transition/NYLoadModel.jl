@@ -58,8 +58,9 @@ the baseline and takes the baseline's hourly shape; with `--base` set to a numbe
 For New York's neighbors in ACORN (ISO-NE, PJM and Ontario's IESO), ny-load-model writes one file per weather year
 with each region's total hourly load (`neighbor_load_<year>.csv`), from one network per region ("Neighboring regions"
 below).
-The PJM column is PJM's total; how it is split between the GenX case's PJM_East and PJM_Rest is still open
-(`docs/design.md`, open item 8).
+The PJM column is PJM's total. `region-series --pjm-share` writes the GenX case's PJM_East and PJM_Rest in its place
+("PJM_East and PJM_Rest" below); the published series of 13 December 2026 give only PJM's total (`docs/design.md`,
+open item 8).
 
 ## Differences from acorn-julia's load model
 
@@ -160,8 +161,8 @@ Laboratory. https://doi.org/10.57931/1885756
 Jones et al. (2023, Scientific Data 10, 664, https://doi.org/10.1038/s41597-023-02485-5) describe how the
 simulations were made.
 
-For the neighboring regions, `download-isone`, `download-ieso`, `download-ferc714` and `download-pjm` download
-historical load:
+For the neighboring regions, `download-isone`, `download-ieso`, `download-ferc714`, `download-eia930` and
+`download-pjm` download historical load:
 
 - ISO New England's SMD hourly data, one workbook a year for 2003-2019, by load zone, from the paths listed in
   `isone.py` under `https://www.iso-ne.com/static-assets/documents/`;
@@ -174,6 +175,11 @@ historical load:
   `https://s3.us-west-2.amazonaws.com/pudl.catalyst.coop/v2026.12.0/out_ferc714__hourly_planning_area_demand.parquet`
   (161 MB), licensed under Creative Commons Attribution 4.0, which requires attribution. The PJM network is trained
   on this series;
+- PJM's hourly demand by transmission zone from EIA's Form EIA-930 subregion files,
+  `https://www.eia.gov/electricity/gridmonitor/sixMonthFiles/EIA930_SUBREGION_<year>_<Jan_Jun|Jul_Dec>.csv`, one file
+  per half-year from July 2018 (downloaded 2026-12-14). EIA's data are in the public domain; cite them as "Source:
+  U.S. Energy Information Administration, Form EIA-930" with the date of access. PJM_East's share of PJM's load is
+  fitted on them, and the PJM_East and PJM_Rest networks are trained on them;
 - for checks inside the lab only, PJM's hourly metered load by load area (`hrl_load_metered`) from its Data Miner API,
   `https://api.pjm.com/api/v1/hrl_load_metered`, which needs a subscription key from `https://apiportal.pjm.com`;
   `download-pjm` reads it from the environment variable `PJM_DATAMINER_KEY`. PJM's terms allow internal use only and
@@ -526,6 +532,42 @@ Miner's data, its outputs are for use inside the lab only and go under `data/`:
 python/.venv/bin/python python/scripts/compare_pjm_sources.py data/neighbors/tgw \
     data/pjm/load_2002_2019.parquet data/ferc714/pjm_2006_2019.parquet data/pjm/compare
 ```
+
+### PJM_East and PJM_Rest
+
+The GenX case divides PJM into PJM_East (transmission zones AECO, BGE, DPL, JCPL, PECO, PEPCO, PSEG and RECO) and
+PJM_Rest (the other 12). EIA-930's subregion files give PJM's hourly load by transmission zone from 18 September 2018,
+and TGW's historical temperatures end in 2019, so the two overlap for 15.5 months. The package gives each region its
+load in two ways, compared in `docs/design.md` ("Splitting PJM between PJM_East and PJM_Rest"):
+- `pjm-share` fits PJM_East's share of PJM's load on the subregion files, with a value for each month, Eastern hour
+  and day type and, with `--temperature`, a term in PJM_East's temperature minus PJM_Rest's. Then
+  `region-series --pjm-share` writes PJM_East (the PJM network's total times the share) and PJM_Rest (the rest) in
+  place of the PJM column;
+- `train-region --region PJM_East` and `--region PJM_Rest` train a network for each region on the sum of its zones,
+  like the other neighbors' networks, on the overlap only.
+
+```
+# PJM's load by transmission zone (the files for July 2018 to June 2026 are complete half-years)
+julia --project=. -m NYLoadModel download-eia930 --years 2018-2026 --raw-dir data/eia930 \
+    --out data/eia930/pjm_zones_2018_2026.parquet
+
+# PJM_East's share, fitted on the complete half-years, at 2019's level (the PJM network's year input)
+julia --project=. -m NYLoadModel pjm-share --load data/eia930/pjm_zones_2018_2026.parquet --until 2026-07-01 \
+    --temperature data/neighbors/tgw/T2_zones_historical_1980_2019.parquet --out models/pjm_share.json
+julia --project=. -m NYLoadModel region-series \
+    --temperature data/neighbors/tgw/T2_zones_historical_1980_2019.parquet --years all \
+    --model models/isone.network.json models/pjm.network.json models/ieso.network.json \
+    --pjm-share models/pjm_share.json --out-dir time_series/neighbors/historical
+
+# or a network for each region
+julia --project=. -m NYLoadModel train-region --region PJM_East --load data/eia930/pjm_zones_2018_2026.parquet \
+    --temperature data/neighbors/tgw/T2_zones_historical_1980_2019.parquet --out models/pjm_east.network.json
+```
+
+The share's level is that of one year (`--year`, by default 2019, the PJM network's last training year), because
+PJM_Rest's load has grown faster than PJM_East's since 2019. `scripts/compare_pjm_split.jl` trains the networks of
+the comparison (`train <fold>`, one fold per process) and compares the two approaches on held-out months of 2019, on
+TGW's historical weather years and on its future experiments (`compare`); its header gives the arguments.
 
 ### Published networks and series
 

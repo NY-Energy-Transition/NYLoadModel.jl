@@ -335,6 +335,34 @@ The GenX case's neighbor zones are NENG_Rest (all of ISO-NE), PJM_East (IPM regi
   2015 is not used. PJM's total grows from 694.6 TWh in 2006 to 791.1 TWh in 2013 as zones join, and is 787.2 TWh in
   2019. EIA-930's PJM demand, public from July 2015, has the right hours, but in 2016-2019 it is on average 1.6 GW
   (1.8%) higher than FERC's series, and the difference ranges from about 0.2 to 5 GW (1st to 99th percentile).
+- PJM, by transmission zone: `eia930.jl` reads PJM's rows of EIA-930's half-year subregion files (public domain;
+  "Source: U.S. Energy Information Administration, Form EIA-930", downloaded 2026-12-14). PJM's 20 subregion codes are
+  its transmission zones, one to one: AE is AECO, BC BGE, JC JCPL, PE PECO, PEP PEPCO, PS PSEG, AP APS, CE COMED, ME
+  METED, PN PENELEC and PL PPL, and DPL, RECO, AEP, ATSI, DAY, DEOK, DOM, DUQ and EKPC keep their names. OVEC has no
+  subregion. The files' UTC times at the end of each hour are unique, including the hour that local time repeats in
+  November. Problems found in the files from July 2018 to 13 December 2026:
+  - The first file starts on 1 July 2018, but 1-8 July 2018 (Eastern time) are not PJM's load: PSEG's 24 values on 2
+    July repeat those of 1 July, and the sum of the 20 subregions peaks around 15:00 UTC, six hours before FERC's PJM
+    total. Every subregion is then blank until 18 September 2018, when the reader starts (the address of a January-June
+    2018 file returns a web page).
+  - Every subregion is blank on the local day of the fall clock change in 2018, 2019 and 2023-2026 (25 hours each).
+  - RECO, about 0.7% of PJM_East's load, reads 0 MW for about a week at a time, every one to two weeks, from March
+    2021 to May 2023, and is constant for long stretches, such as 148 MW for 4,926 hours from 11 April 2019. The zeros
+    are read as missing; the constant values are kept. From 18 September 2018, 9,217 of RECO's hours are blank or 0 MW,
+    against 342 in each other zone; after `prepare` fills the first three hours of each gap by linear interpolation,
+    9,050 stay missing, against 298 or 299. Other zones have shorter constant runs, the longest PSEG's 214 hours at
+    3,965 MW from 9 May 2023.
+  - 25 values in 10 zones are implausible: two hours of DOM's load on 19 October 2021 are about 10⁹ MW, COMED reads
+    142,142 MW for one hour on 3 September 2020, and the others are one-hour spikes or dips. `EIA930.screen`
+    reads them as missing.
+
+  From 18 September 2018 to December 2019 the 20 subregions sum to 0.47% more than FERC Form 714's PJM total (0.07% to
+  0.75% by month) and 1.18% less than EIA-930's PJM demand. Their hours match FERC's: moving them one hour either way
+  raises the root-mean-square difference from FERC's total (after removing the mean difference) from 0.23 GW to 4.4 or
+  4.5 GW in June to August 2019, and from 0.54 GW to 3.0 GW in December to February. PJM_Rest's load has grown faster
+  than PJM_East's: its mean was 67.6 GW in 2019 and 72.9 GW in 2025 (DOM's 11.7 and 15.4 GW, AEP's 14.7 and 16.1 GW),
+  while PJM_East's stayed between 21.4 and 22.7 GW from 2019 to 2025. PJM_East's share of the two regions' energy, over
+  the hours both have load, was 25.10% in 2019, 23.27% in 2025 and 22.81% in January to June 2026.
 - Temperature: each zone's temperature is the population-weighted mean of TGW's hourly 2 m temperature at the cells
   in `neighbor_weights.csv` (`weather.zone_temperature`). Vivek (2026-12-09) chose county populations as weights.
   Each US county's temperature is taken at the TGW cell nearest its 2010 center of population. ISO-NE defines its
@@ -417,6 +445,108 @@ August and in December to February, in all three regions. A year whose summer ho
 saving time is read wrongly, would fit best when shifted in summer. The check cannot find an error that every training
 year shares, because the network would learn it.
 
+## Splitting PJM between PJM_East and PJM_Rest
+
+The GenX case's PJM_East and PJM_Rest ("Neighboring regions' load data") each need hourly load. EIA-930's subregion
+files give PJM's load by transmission zone from 18 September 2018, and TGW's historical run ends in 2019, so load and
+temperature overlap from 18 September 2018 to 31 December 2019: 11,231 hours with every zone's load.
+`scripts/compare_pjm_split.jl` compares two ways of giving each region its load:
+- A: a network for each region (`train-region --region PJM_East` or `PJM_Rest`). Each has the inputs of the other
+  neighbors' networks ("Neighboring regions' networks") and is trained with three seeds on the overlap, on the sum of
+  the region's transmission zones and the population-weighted temperature of its zones (`region_temperature` of the GenX
+  zone), with day of week and holidays in Eastern time. Its year input in the series is 2019, as the PJM network's is.
+- B: the PJM network's total times PJM_East's share (`src/pjm_split.jl`); PJM_Rest takes the rest. The share has a cell
+  for each month, hour and day type (weekday, Saturday, or Sunday or holiday) in Eastern time and a level for each year.
+  It is fitted by least squares, weighted by PJM's load, on the 59,223 hours of the subregion files from 18 September
+  2018 to June 2026 with every zone's load, and taken at 2019's level. B1 adds a term in PJM_East's temperature minus
+  PJM_Rest's, as its departure from the mean of the same month and UTC hour in TGW's historical run, with one slope for
+  each season fitted on the overlap; B0 has no temperature term. B1's slopes are -0.0015 per K in December to March,
+  +0.0004 in April, May, October and November, and +0.0041 in June to September: in summer PJM_East's share rises when
+  PJM_East is warmer than usual relative to PJM_Rest, and in winter it falls.
+
+The level matters because PJM_Rest's load has grown faster than PJM_East's since 2019 ("Neighboring regions' load
+data"). Over all 59,223 hours, PJM_East's share of the energy is 24.25%, against 25.10% in 2019, the load level of the
+PJM network's series; a share fitted without a level for each year would put PJM_East's energy 3.4% too low.
+
+Both were tested on July to December 2019, against the observed sums of the subregions, in two ways:
+- trained on the overlap to June 2019 (6,838 hours for PJM_East, 6,837 for PJM_Rest) and tested on July to December
+  2019. Since the subregion files have no usable PJM load before 18 September 2018, A's networks in this test have seen
+  no July or August;
+- for each month of July to December 2019, trained on the overlap without that month and tested on it (blocked
+  cross-validation by month), so that A's training includes the rest of summer 2019.
+
+For B, each test retrains the PJM network on FERC Form 714's total without the test months (2014, 2016-2018 and the
+rest of 2019) and fits the share without them; the year input is 2019 for every network. "Share only" splits the
+observed total by B1's share, which separates the share's error from the PJM network's. Each cell gives the hourly
+mean absolute percentage error, the bias (mean error as a percentage of mean observed load), the mean absolute
+percentage error of daily peaks (Eastern days) and the mean percentage error of the six monthly peaks:
+
+| Region | Approach | Trained to June 2019 | One month left out |
+|---|---|---|---|
+| PJM_East | A | 8.26%, +0.74%, 7.78%, +0.57% | 4.88%, -0.30%, 5.35%, +1.80% |
+| PJM_East | B0 | 4.64%, +0.96%, 5.00%, -2.39% | 4.50%, +0.27%, 4.79%, -2.92% |
+| PJM_East | B1 | 4.22%, +1.23%, 4.52%, -1.46% | 4.06%, +0.51%, 4.25%, -1.99% |
+| PJM_East | B1, share only | 2.92%, +0.36%, 2.93%, -3.00% | 2.95%, +0.29%, 2.92%, -3.10% |
+| PJM_Rest | A | 4.76%, -0.58%, 4.49%, -2.72% | 3.29%, -0.22%, 3.32%, +0.38% |
+| PJM_Rest | B0 | 3.16%, +0.89%, 3.32%, +0.89% | 3.06%, +0.26%, 3.23%, +0.42% |
+| PJM_Rest | B1 | 2.98%, +0.80%, 3.14%, +0.61% | 2.90%, +0.17%, 3.08%, +0.25% |
+| PJM_Rest | B1, share only | 0.99%, -0.12%, 1.04%, -0.16% | 1.00%, -0.10%, 1.04%, -0.11% |
+| PJM | A, the sum | 5.33%, -0.24%, 5.12%, -2.50% | 3.32%, -0.24%, 3.51%, -0.24% |
+| PJM | PJM network | 2.84%, +0.91%, 3.00%, +0.93% | 2.71%, +0.26%, 2.88%, +0.43% |
+
+With a summer in its training data, A does much better: PJM_East's hourly error falls from 8.26% to 4.88%. B1's hourly
+and daily-peak errors are still lower than A's in both regions: with one month left out, by 0.8 and 1.1 points in
+PJM_East and by 0.4 and 0.2 in PJM_Rest. A's bias is the smaller in PJM_East in both tests. Most of B's error in
+PJM_Rest is the PJM network's; in PJM_East the share's error and the network's are of similar size. B puts PJM_East's
+highest loads too low: B1's monthly peaks are 1.5% and 2.0% low in the two tests, and its share alone puts them 3.0% and
+3.1% low, although B1's daily peaks are on average 2.1% and 1.5% too high (the mean percentage error of daily peaks,
+which the table does not give). A's monthly peaks are 0.6% and 1.8% high. For PJM's total, the PJM network has lower
+hourly and daily-peak errors than the sum of A's two networks in both tests (2.84% against 5.33% and 2.71% against 3.32%
+hourly), though the sum's bias is smaller.
+
+B's two regions sum to the PJM network's total in every hour. A's two networks are trained separately: over TGW's
+historical weather years 1981-2019, predicted as `region-series` predicts them, their sum is within 0.24% of the PJM
+network's annual energy in every year, but its annual peak differs from the network's by -1.7% to +4.8%, and the
+root-mean-square difference of their hourly load is 1.1 to 1.4 GW. Over those years PJM_East averages 195.3 TWh with A
+and 196.8 TWh with B1, with mean annual peaks of 43.16 and 42.75 GW; PJM_Rest averages 589.5 and 587.7 TWh, with peaks
+of 112.20 and 110.76 GW. In weather year 2019, a training year of every network, PJM_East's series peaks at 43.55 GW
+with A, 42.53 GW with B1 and 42.34 GW with B0, against 43.95 GW observed, and PJM_Rest's at 109.27, 108.98 and 108.96
+GW, against 109.32 GW. B's share is too low in PJM_East's peak hours, since each cell is the mean share of its month,
+hour and day type. In the 1% of 2019's hours with PJM_East's highest load, PJM_East's share was 29.3%, against 27.5%
+from B0's cells and 28.5% with B1's temperature term.
+
+On TGW's future experiments, A's sum changes PJM's total 0.1 to 0.4 points less than the PJM network in energy and 0.6
+to 1.2 points less in peak, and A gives PJM_East more of the increase in load. Each cell gives the change in mean annual
+energy and in mean annual peak (%) from the historical experiment's weather years 1981-2019, for B with B1's share:
+
+| Experiment | PJM_East A | PJM_East B | PJM_Rest A | PJM_Rest B | PJM, A's sum | PJM network |
+|---|---|---|---|---|---|---|
+| rcp45cooler_2020_2059 | +1.9, +6.4 | +1.5, +6.1 | +1.2, +3.0 | +1.4, +4.5 | +1.3, +4.6 | +1.4, +5.2 |
+| rcp45cooler_2060_2099 | +3.4, +10.2 | +2.8, +10.3 | +2.2, +7.0 | +2.6, +9.0 | +2.5, +8.9 | +2.6, +9.6 |
+| rcp45hotter_2020_2059 | +2.9, +9.2 | +2.4, +9.2 | +2.0, +6.0 | +2.3, +7.6 | +2.2, +7.8 | +2.3, +8.4 |
+| rcp45hotter_2060_2099 | +5.6, +15.8 | +4.6, +16.1 | +3.8, +12.3 | +4.4, +14.7 | +4.3, +14.3 | +4.4, +15.2 |
+| rcp85cooler_2020_2059 | +2.0, +7.3 | +1.7, +7.3 | +1.3, +4.1 | +1.6, +5.7 | +1.5, +5.8 | +1.6, +6.4 |
+| rcp85cooler_2060_2099 | +6.5, +17.0 | +5.4, +17.0 | +4.4, +13.8 | +5.1, +16.3 | +4.9, +15.8 | +5.1, +16.7 |
+| rcp85hotter_2020_2059 | +3.5, +10.6 | +2.9, +10.9 | +2.4, +7.2 | +2.8, +9.0 | +2.7, +9.1 | +2.8, +9.8 |
+| rcp85hotter_2060_2099 | +11.0, +25.9 | +9.2, +25.7 | +7.8, +21.8 | +8.9, +25.3 | +8.6, +24.2 | +9.0, +25.4 |
+
+In every experiment A raises PJM_East's energy more than B does (by 0.3 to 1.8 percentage points in the table's rounded
+cells), and PJM_Rest's energy and peak less (by 0.2 to 1.1 and 1.5 to 3.5 points); PJM_East's peak changes are within
+0.4 points of each other. A's response to temperature comes from one summer (2019) and one winter (2018-2019); the PJM
+network's comes from five years. With B0's share instead of B1's, PJM_East's changes are within 0.3 points of B1's in
+energy and 0.5 in peak.
+
+Recommendation (2026-12-14, not yet reviewed by Vivek): B, with B1's share fitted on the complete half-years to June
+2026 and taken at 2019's level. It has the smaller hourly and daily-peak errors in both regions and both tests (A has
+the smaller bias and monthly-peak error in PJM_East); its two regions sum to the PJM network's total, so PJM's energy
+and peaks stay those of the published PJM series; and its response to temperature is the PJM network's, learned from
+five years rather than A's 15.5 months. Its known weakness is PJM_East's highest loads: it puts PJM_East's monthly peaks
+1.5% to 2.0% low in the held-out months and its annual peak 3.2% low in weather year 2019. B1's temperature term changes
+PJM_East's future changes by at most 0.3 points in energy and 0.5 in peak, so B0 is the choice if the split should not
+depend on the two regions' temperatures. The share's level also changes the split: at 2025's level (`pjm-share --year
+2025`) PJM_East's share is 23.3% rather than 25.1%, about 7% less energy for PJM_East. If the series are later scaled to
+GenX's demand region by region, the level changes only how each region's energy is spread over the hours.
+
 ## Open items
 
 1. EV load. As of 2026-12-08, Vivek is checking on an existing EV model. `ev.py` is a placeholder, and runs keep their
@@ -469,9 +599,11 @@ year shares, because the network would learn it.
    asked for on 2026-12-11). Its outputs, like Data Miner's data, stay in the lab. Two other public sources of PJM's
    load are shorter. EIA-930's PJM subregions are the same 20 transmission zones (codes AE, AEP, AP, ATSI, BC, CE, DAY,
    DEOK, DOM, DPL, DUQ, EKPC, JC, ME, PE, PEP, PL, PN, PS and RECO in EIA930_Reference_Tables.xlsx), but start on 1 July
-   2018, only 18 months before TGW's historical run ends. EIA-930's PJM total starts in July 2015 and is about 2% higher
-   than FERC's ("Neighboring regions' load data").
+   2018, 18 months before TGW's historical run ends, and have usable load only from 18 September 2018, 15.5 months
+   before it. EIA-930's PJM total starts in July 2015 and is about 2% higher than FERC's ("Neighboring regions' load
+   data").
 
    The three networks were trained on 2026-12-13 ("Neighboring regions' networks"). Still open: how PJM's load is
    split between PJM_East and PJM_Rest, to be settled with the scaling to GenX's demand. The PJM_East and PJM_Rest
-   series can be shared only if the split uses no Data Miner data.
+   series can be shared only if the split uses no Data Miner data. "Splitting PJM between PJM_East and PJM_Rest"
+   compares two splits that use only EIA-930's subregion files, TGW's temperatures and the PJM network.
