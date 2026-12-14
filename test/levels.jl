@@ -62,6 +62,25 @@ growth(; total=200.0, base_total=180.0, res=10.0, com=2.0, ev=8.0) =
         @test r.levels["res"] ≈ 5 / 43.8
 
         @test_throws ArgumentError L.target_levels(target, delete!(full_series(), "ev"), g)
+
+        # a fixed EV energy: EFS without its EV increase is rescaled to the target less the EV energy
+        r = L.target_levels(target, full, g; fixed_twh=Dict("ev" => 4.0))
+        s = (200 - 4) / (200 - 8)
+        @test r.scale ≈ s
+        @test r.levels["ev"] ≈ 4 / 17.52
+        @test r.levels["res"] ≈ s * 10 / 43.8
+        @test r.levels["com"] ≈ s * 2 / 8.76
+        @test L.annual_twh(sum(r.levels[c] .* full[c] for c in L.LEVEL_KEYS)) ≈ 200
+        @test ismissing(r.table.efs_increase_twh[r.table.component .== "ev"][1])
+        @test r.table.efs_increase_twh[r.table.component .== "res"][1] ≈ s * 10
+        # a fixed res energy above full adoption is capped, with the excess in the baseline
+        r = L.target_levels(target, full, g; fixed_twh=Dict("res" => 50.0))
+        @test r.levels["res"] == 1.0
+        @test r.excess_twh ≈ 50 - 43.8
+        @test L.annual_twh(sum(r.levels[c] .* full[c] for c in L.LEVEL_KEYS)) ≈ 200
+        @test_throws ArgumentError L.target_levels(target, full, g; fixed_twh=Dict("base" => 1.0))
+        @test_throws ArgumentError L.target_levels(target, full, g; fixed_twh=Dict("ev" => -1.0))
+        @test_throws ArgumentError L.target_levels(target, full, g; fixed_twh=Dict("ev" => 250.0))
     end
 
     @testset "scenario_levels" begin
@@ -152,4 +171,13 @@ end
     @test_throws ArgumentError L.run_command(["levels", "--com", "0%", "--ev", "0%", "--out", out]; testing=true)
     @test_throws ArgumentError L.run_command(["levels", "--target", "t.csv", "--res", "40%", "--out", out];
                                              testing=true)
+    # an ev level above 1 given directly; --ev-twh only with --target
+    redirect_stdout(devnull) do
+        L.run_command(["levels", "--res", "0%", "--com", "0%", "--ev", "240%", "--out", out]; testing=true)
+    end
+    @test JSON.parsefile(out)["ev"] == 2.4
+    @test_throws ArgumentError L.run_command(["levels", "--res", "120%", "--com", "0%", "--ev", "0%", "--out", out];
+                                             testing=true)
+    @test_throws ArgumentError L.run_command(["levels", "--res", "0%", "--com", "0%", "--ev", "0%", "--ev-twh", "8",
+                                              "--out", out]; testing=true)
 end

@@ -40,7 +40,9 @@ space heating and cooling, and water heating, for res and com, and light-duty ve
 one of two ways:
 - from a target load series in one weather year, such as the demand of the GenX case behind a portfolio. Each of
   res, com and ev takes the same share of the target's annual energy as its EFS increase is of EFS's total in the
-  model year, and the baseline takes the rest, so New York's annual energy equals the target's;
+  model year, and the baseline takes the rest, so New York's annual energy equals the target's. `--ev-twh` fixes the
+  EV component's energy instead, for example at the EV load of the GenX case, and res and com then take EFS's split of
+  the rest of the target;
 - component by component: each of res, com and ev is a percentage (`--res 40%`; for ev, of the series' fleet) or a
   multiple of its EFS increase (`efs`, or `efs:2` for twice it). With `--efs`, a component not given is `efs`. Levels
   relative to EFS are computed in 2012 weather, EFS's weather year.
