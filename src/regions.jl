@@ -1,4 +1,6 @@
-# Load networks for New York's neighbors: ISO-NE, IESO (Ontario) and PJM, one network per region.
+# Load networks for New York's neighbors: ISO-NE, IESO (Ontario) and PJM, one network per region. PJM also has a
+# network for each of GenX's PJM_East and PJM_Rest, trained on EIA-930's subregions (src/eia930.jl); src/pjm_split.jl
+# splits the PJM network's total between them instead.
 #
 # A region's network is the baseline network (baseline.jl) with a single zone, the region: it predicts the region's
 # total load from one temperature, the population-weighted mean over the region's zones in neighbor_weights.csv
@@ -21,12 +23,18 @@ end
 
 # Default training years: the full calendar years in which every zone of the region has load (ISO-NE's workbooks start
 # on 1 March 2003, IESO's Ontario Demand on 1 May 2002) and, for PJM, FERC Form 714's years after EKPC joined in June
-# 2013 except 2015, whose monthly totals are too low (docs/design.md, "Neighboring regions' load data").
+# 2013 except 2015, whose monthly totals are too low (docs/design.md, "Neighboring regions' load data"). PJM_East and
+# PJM_Rest sum the transmission zones of EIA-930's subregion files, whose usable hours start on 18 September 2018; TGW's
+# historical temperatures end in 2019, so they have 2018 and 2019 only.
+const PJM_EAST_ZONES = ["AECO", "BGE", "DPL", "JCPL", "PECO", "PEPCO", "PSEG", "RECO"]
+const PJM_REST_ZONES = ["AEP", "APS", "ATSI", "COMED", "DAY", "DEOK", "DOM", "DUQ", "EKPC", "METED", "PENELEC", "PPL"]
 const REGIONS = Dict(
     "ISONE" => Region("NENG_Rest", ["ME", "NH", "VT", "CT", "RI", "SEMA", "WCMA", "NEMA"], NY_TZ, "US",
                       collect(2004:2019)),
     "IESO" => Region("IESO", ["ON"], "America/Toronto", "ON", collect(2003:2019)),
-    "PJM" => Region("PJM", ["PJM"], NY_TZ, "US", [2014; 2016:2019]))
+    "PJM" => Region("PJM", ["PJM"], NY_TZ, "US", [2014; 2016:2019]),
+    "PJM_East" => Region("PJM_East", PJM_EAST_ZONES, NY_TZ, "US", [2018, 2019]),
+    "PJM_Rest" => Region("PJM_Rest", PJM_REST_ZONES, NY_TZ, "US", [2018, 2019]))
 
 function region_spec(region::AbstractString)
     haskey(REGIONS, region) ||
@@ -70,9 +78,10 @@ end
 """
     fit_region(load, zone_temp, region; years=nothing, seeds=SEEDS, verbose=true, max_iter=MAX_ITER)
 
-Train the network of `region` ("ISONE", "IESO" or "PJM") on its total load (`region_load`) and its temperature
-(`region_temperature_of`) in `years` (default: the region's `REGIONS` years). `zone_temp` is a table of zone
-temperatures from `neighbor-temperature`. Returns a `BaselineModel` with one zone, the region.
+Train the network of `region` (a key of `REGIONS`, such as "ISONE", "IESO", "PJM" or "PJM_East") on its total load
+(`region_load`) and its temperature (`region_temperature_of`) in `years` (default: the region's `REGIONS` years).
+`zone_temp` is a table of zone temperatures from `neighbor-temperature`. Returns a `BaselineModel` with one zone, the
+region.
 """
 function fit_region(load::AbstractDataFrame, zone_temp::AbstractDataFrame, region::AbstractString; years=nothing,
                     seeds=SEEDS, verbose::Bool=true, max_iter::Integer=MAX_ITER)
@@ -119,30 +128,45 @@ region_temperatures(models, zone_temp::AbstractDataFrame) =
     Dict(r => region_temperature_of(zone_temp, r) for r in model_region.(models))
 
 """
-    write_region_series(models, zone_temp, years, out_dir; calendar_year=SIENNA_YEAR, year=nothing, verbose=true)
+    write_region_series(models, zone_temp, years, out_dir; calendar_year=SIENNA_YEAR, year=nothing, share=nothing,
+                        verbose=true)
 
 Write <out_dir>/neighbor_load_<y>.csv for each weather year `y` in `years` (`nothing`: every year the temperature
 covers completely): a `datetime` column on the 2019 calendar, as in ACORN's load series, then one column per model,
-in MW. Also writes <out_dir>/neighbor_load_summary.csv with each year's and region's annual energy (TWh) and peak
-(MW), which it returns.
+in MW. With `share` (a `ShareModel`), the PJM network's column is split into PJM_East and PJM_Rest (`split_pjm`, with
+the same calendar). Also writes <out_dir>/neighbor_load_summary.csv with each year's and region's annual energy (TWh)
+and peak (MW), which it returns.
 """
 function write_region_series(models::AbstractVector{BaselineModel}, zone_temp::AbstractDataFrame, years,
-                             out_dir::AbstractString; calendar_year=SIENNA_YEAR, year=nothing, verbose::Bool=true)
+                             out_dir::AbstractString; calendar_year=SIENNA_YEAR, year=nothing, share=nothing,
+                             verbose::Bool=true)
     regions = model_region.(models)
     allunique(regions) || throw(ArgumentError("two networks for one region: $regions"))
+    columns = regions
+    if share !== nothing
+        "PJM" in regions || throw(ArgumentError("a share model needs PJM's network"))
+        isempty(intersect(regions, SHARE_REGIONS)) ||
+            throw(ArgumentError("networks for PJM_East or PJM_Rest and a share model for them"))
+        k = findfirst(==("PJM"), regions)
+        columns = [regions[1:(k - 1)]; collect(SHARE_REGIONS); regions[(k + 1):end]]
+    end
     years === nothing && (years = complete_years(zone_temp))
     temps = region_temperatures(models, zone_temp)
     rows = DataFrame(year=Int[], region=String[], twh=Float64[], peak_mw=Float64[])
     mkpath(out_dir)
     for y in years
         load = region_series(models, temps, y; calendar_year, year)
-        df = to_sienna_index(load)
-        any(isnan, Matrix(df[!, regions])) && throw(ArgumentError("neighbor_load_$y: missing values"))
+        if share !== nothing
+            parts = split_pjm(select(load, "time", "PJM"), share; zone_temp, calendar_year)
+            load = hcat(select(load, Not("PJM")), select(parts, Not("time")))
+        end
+        df = to_sienna_index(select(load, "time", columns))
+        any(isnan, Matrix(df[!, columns])) && throw(ArgumentError("neighbor_load_$y: missing values"))
         CSV.write(joinpath(out_dir, "neighbor_load_$y.csv"), df; dateformat="yyyy-mm-dd HH:MM:SS")
-        for r in regions
+        for r in columns
             push!(rows, (y, r, sum(load[!, r]) / 1e6, maximum(load[!, r])))
         end
-        verbose && println("$y: " * join(["$r $(round(sum(load[!, r]) / 1e6; digits=1)) TWh" for r in regions], ", "))
+        verbose && println("$y: " * join(["$r $(round(sum(load[!, r]) / 1e6; digits=1)) TWh" for r in columns], ", "))
     end
     CSV.write(joinpath(out_dir, "neighbor_load_summary.csv"), rows)
     return rows

@@ -51,6 +51,7 @@ include("sienna.jl")
 include("build.jl")
 include("training.jl")
 include("regions.jl")
+include("pjm_split.jl")
 include("published.jl")
 include("cli.jl")
 
