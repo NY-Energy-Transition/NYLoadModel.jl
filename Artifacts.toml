@@ -1,81 +1,81 @@
 [neighbor_load_historical]
-git-tree-sha1 = "5ca0a7195da60b8fc08642cf8b13eb2359eeda5c"
+git-tree-sha1 = "9cac2732e5d1612ba596afc430049e51572fa7ee"
 lazy = true
 
     [[neighbor_load_historical.download]]
-    sha256 = "503547a9afcb9ddd8139ea7b8b605bfdb2f0d69c66b09e39803b308b745eddbd"
+    sha256 = "f33c8a15da7cedfc687e9c04c12f5e349926104cb8d40026f8c650017771f6cd"
     url = "https://github.com/NY-Energy-Transition/ny-load-model/releases/download/data-2026-12-13/neighbor_load_historical.tar.gz"
 
 [neighbor_load_rcp45cooler_2020_2059]
-git-tree-sha1 = "ca1e4e3c25191ec51e876ba5b26ec5b16df87d67"
+git-tree-sha1 = "48477fac43c833e4184d204c6bd8d56c3ce63811"
 lazy = true
 
     [[neighbor_load_rcp45cooler_2020_2059.download]]
-    sha256 = "0b533ca71dfc9dd8b7b024a29d6780d476949e8859f12cc87879126fe1e0a4c7"
+    sha256 = "638b8fb1f2b374e937e75e271deebbb635aa5d9c3ff6dd6a7e8dffe7a5aef4a4"
     url = "https://github.com/NY-Energy-Transition/ny-load-model/releases/download/data-2026-12-13/neighbor_load_rcp45cooler_2020_2059.tar.gz"
 
 [neighbor_load_rcp45cooler_2060_2099]
-git-tree-sha1 = "a694b0671d845ad500f55eafb83d02223bf2ffdf"
+git-tree-sha1 = "2760b74d9aa0f8acbf605d5f09951e42249e3e87"
 lazy = true
 
     [[neighbor_load_rcp45cooler_2060_2099.download]]
-    sha256 = "ad6625539c59f54464b8bf0b9a85fd9e8fc23630499e1e05ef9f4d47744d36a8"
+    sha256 = "b26048e29deb3d4851e08ec2505716d60f541d177b58f099112fb89b60d570dd"
     url = "https://github.com/NY-Energy-Transition/ny-load-model/releases/download/data-2026-12-13/neighbor_load_rcp45cooler_2060_2099.tar.gz"
 
 [neighbor_load_rcp45hotter_2020_2059]
-git-tree-sha1 = "4bf95f1f39e31440c9791162f515d5af3f02530e"
+git-tree-sha1 = "08add9d4a22ecce826e6bd1d1bc3b2abba926ddf"
 lazy = true
 
     [[neighbor_load_rcp45hotter_2020_2059.download]]
-    sha256 = "0daab96d1009b0d3833a7b4dc564ecc78b054ee9ff1516956335bec4084f4989"
+    sha256 = "5954f67d6d8f489baba0d6ee66d227d5743c0ba18d32e9de1c1fc3481ee427fe"
     url = "https://github.com/NY-Energy-Transition/ny-load-model/releases/download/data-2026-12-13/neighbor_load_rcp45hotter_2020_2059.tar.gz"
 
 [neighbor_load_rcp45hotter_2060_2099]
-git-tree-sha1 = "e9155b5b87960ec535ca19ea8e80302f3d90c432"
+git-tree-sha1 = "0dfc40123f2795678441c043ab06a72fe05397da"
 lazy = true
 
     [[neighbor_load_rcp45hotter_2060_2099.download]]
-    sha256 = "29d5889b4197308ca62328b9629aa316664cf31ef032590d1574c53a96f38949"
+    sha256 = "911e24de1a5ce958025cee6a24bfa8abb13437fe95e5041b527e83e8f5aee81a"
     url = "https://github.com/NY-Energy-Transition/ny-load-model/releases/download/data-2026-12-13/neighbor_load_rcp45hotter_2060_2099.tar.gz"
 
 [neighbor_load_rcp85cooler_2020_2059]
-git-tree-sha1 = "d6fb44e46a2679cafade09d7fc9a7733699f1314"
+git-tree-sha1 = "b5f81193c2d78a98c35331942665e5feb62a2a76"
 lazy = true
 
     [[neighbor_load_rcp85cooler_2020_2059.download]]
-    sha256 = "dbda684546b36571dbc18b4a810b3d9e203ca2f041a2fcb4281d354a1b6d493e"
+    sha256 = "b968b73109916cb3520128c596c3609432f475462447a84bcd11508ffd8815ec"
     url = "https://github.com/NY-Energy-Transition/ny-load-model/releases/download/data-2026-12-13/neighbor_load_rcp85cooler_2020_2059.tar.gz"
 
 [neighbor_load_rcp85cooler_2060_2099]
-git-tree-sha1 = "4c472b8df1a8b17111ab7c14ada7fd70f7e22b3e"
+git-tree-sha1 = "ee65d9fcc4597b18aad21590a22ba9172b743d26"
 lazy = true
 
     [[neighbor_load_rcp85cooler_2060_2099.download]]
-    sha256 = "2ea611fd68b052f3fedfea7e050c4e0e0e05738557839d0cf839bc838afc937e"
+    sha256 = "3f2ebc8ef63ec2e9a833b4e71180103b46721693dd4228a5aa2486a4b912bbfa"
     url = "https://github.com/NY-Energy-Transition/ny-load-model/releases/download/data-2026-12-13/neighbor_load_rcp85cooler_2060_2099.tar.gz"
 
 [neighbor_load_rcp85hotter_2020_2059]
-git-tree-sha1 = "33487b0411cbec9d44b3205caafc6469fcba866c"
+git-tree-sha1 = "c999c2f014b29acd7aaba9bc53b4fba3096a278d"
 lazy = true
 
     [[neighbor_load_rcp85hotter_2020_2059.download]]
-    sha256 = "ab481727e96cfdc90ee4ce0dc66cd44373495c815673df98456d80635f1cd25b"
+    sha256 = "b92d773b9a8e3dc1167a6a47e290a4ac7559874e4a58904642561feeeef5b75d"
     url = "https://github.com/NY-Energy-Transition/ny-load-model/releases/download/data-2026-12-13/neighbor_load_rcp85hotter_2020_2059.tar.gz"
 
 [neighbor_load_rcp85hotter_2060_2099]
-git-tree-sha1 = "d46da6dbdb3c9d1ae8d452dbdee598a84e1b0562"
+git-tree-sha1 = "3f9b250d8e5eb1d92d06379630dccfe9e1d0b801"
 lazy = true
 
     [[neighbor_load_rcp85hotter_2060_2099.download]]
-    sha256 = "bdde3ddc9af7b1b1d1aa0fb19f329974ec16c655c75269cfdb8fcd6f65409586"
+    sha256 = "5f00bc4b9b3b626130759df6c681d19249ff5b3b7b432fce876739912aedbd68"
     url = "https://github.com/NY-Energy-Transition/ny-load-model/releases/download/data-2026-12-13/neighbor_load_rcp85hotter_2060_2099.tar.gz"
 
 [neighbor_networks]
-git-tree-sha1 = "9d10d8b9e21d319c3200869a8b31ca0ec34eeb62"
+git-tree-sha1 = "fe2731ac084dfcb43ad7a947ce3e8ca23f70696f"
 lazy = true
 
     [[neighbor_networks.download]]
-    sha256 = "b59f6cd2ed0c4d53acf11bc1b5e7dfe09a844dc7bfbc8468659ba1e1b85ef1c0"
+    sha256 = "fe85b5652bb6e4019dca1e7670b5b5219ee7dca17102bdc082c110aa5a71716a"
     url = "https://github.com/NY-Energy-Transition/ny-load-model/releases/download/data-2026-12-13/neighbor_networks.tar.gz"
 
 [ny_load_historical]
