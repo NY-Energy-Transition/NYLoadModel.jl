@@ -17,12 +17,13 @@ growth(; total=200.0, base_total=180.0, res=10.0, com=2.0, ev=8.0) =
         @test L.capped_level(5.0, 10.0) == (0.5, 0.0)
         @test L.capped_level(15.0, 10.0) == (1.0, 5.0)          # energy above full adoption goes to the baseline
         @test L.capped_level(-1.0, 10.0) == (0.0, 0.0)
+        @test L.capped_level(15.0, 10.0; cap=false) == (1.5, 0.0)  # cap=false, as for ev: no upper limit, no excess
         @test_throws ArgumentError L.capped_level(1.0, 0.0)
     end
 
     @testset "adoption fractions" begin
         @test L.Adoption(0.3).fraction == 0.3
-        @test_throws ArgumentError L.Adoption(1.2)
+        @test L.Adoption(2.4).fraction == 2.4      # allowed for ev; scenario_levels rejects it for res and com
         @test_throws ArgumentError L.Adoption(-0.1)
     end
 
@@ -41,10 +42,18 @@ growth(; total=200.0, base_total=180.0, res=10.0, com=2.0, ev=8.0) =
         @test r.table.component == ["base", "res", "com", "ev", "total", "target"]
         @test r.table.twh[end - 1] ≈ r.table.twh[end]
 
-        # an increase larger than full adoption caps the level at 1; the baseline takes the rest
+        # an increase larger than full adoption caps the res level at 1; the baseline takes the rest
+        r = L.target_levels(target, full, growth(res=50.0))
+        @test r.levels["res"] == 1.0
+        @test r.excess_twh ≈ 50 - 43.8
+        @test r.levels["base"] ≈ (200 - 43.8 - 2 - 8) / 175.2
+        @test L.annual_twh(sum(r.levels[c] .* full[c] for c in L.LEVEL_KEYS)) ≈ 200
+
+        # the ev level is not capped: an EV increase larger than the series' energy stands for a larger fleet
         r = L.target_levels(target, full, growth(ev=30.0))
-        @test r.levels["ev"] == 1.0
-        @test r.excess_twh ≈ 30 - 17.52
+        @test r.levels["ev"] ≈ 30 / 17.52
+        @test r.excess_twh == 0
+        @test r.levels["base"] ≈ (200 - 10 - 2 - 30) / 175.2
         @test L.annual_twh(sum(r.levels[c] .* full[c] for c in L.LEVEL_KEYS)) ≈ 200
 
         # a target below EFS's total scales the EFS increases down with it
@@ -53,6 +62,25 @@ growth(; total=200.0, base_total=180.0, res=10.0, com=2.0, ev=8.0) =
         @test r.levels["res"] ≈ 5 / 43.8
 
         @test_throws ArgumentError L.target_levels(target, delete!(full_series(), "ev"), g)
+
+        # a fixed EV energy: EFS without its EV increase is rescaled to the target less the EV energy
+        r = L.target_levels(target, full, g; fixed_twh=Dict("ev" => 4.0))
+        s = (200 - 4) / (200 - 8)
+        @test r.scale ≈ s
+        @test r.levels["ev"] ≈ 4 / 17.52
+        @test r.levels["res"] ≈ s * 10 / 43.8
+        @test r.levels["com"] ≈ s * 2 / 8.76
+        @test L.annual_twh(sum(r.levels[c] .* full[c] for c in L.LEVEL_KEYS)) ≈ 200
+        @test ismissing(r.table.efs_increase_twh[r.table.component .== "ev"][1])
+        @test r.table.efs_increase_twh[r.table.component .== "res"][1] ≈ s * 10
+        # a fixed res energy above full adoption is capped, with the excess in the baseline
+        r = L.target_levels(target, full, g; fixed_twh=Dict("res" => 50.0))
+        @test r.levels["res"] == 1.0
+        @test r.excess_twh ≈ 50 - 43.8
+        @test L.annual_twh(sum(r.levels[c] .* full[c] for c in L.LEVEL_KEYS)) ≈ 200
+        @test_throws ArgumentError L.target_levels(target, full, g; fixed_twh=Dict("base" => 1.0))
+        @test_throws ArgumentError L.target_levels(target, full, g; fixed_twh=Dict("ev" => -1.0))
+        @test_throws ArgumentError L.target_levels(target, full, g; fixed_twh=Dict("ev" => 250.0))
     end
 
     @testset "scenario_levels" begin
@@ -78,6 +106,14 @@ growth(; total=200.0, base_total=180.0, res=10.0, com=2.0, ev=8.0) =
         @test r.levels["res"] ≈ 10 / 43.8
 
         @test_throws ArgumentError L.scenario_levels(res=L.RelativeToEFS(1.0), com=L.Adoption(0), ev=L.Adoption(0))
+
+        # an ev level above 1, given or from EFS; res and com stay at most 1
+        @test L.scenario_levels(res=L.Adoption(0), com=L.Adoption(0), ev=L.Adoption(2.4)).levels["ev"] == 2.4
+        @test_throws ArgumentError L.scenario_levels(res=L.Adoption(1.2), com=L.Adoption(0), ev=L.Adoption(0))
+        r = L.scenario_levels(res=L.Adoption(0), com=L.Adoption(0), ev=L.RelativeToEFS(1.0);
+                              full=full, growth=growth(ev=30.0), scale=1.0)
+        @test r.levels["ev"] ≈ 30 / 17.52
+        @test r.excess_twh == 0
         @test_throws ArgumentError L.scenario_levels(res=L.RelativeToEFS(1.0), com=L.Adoption(0), ev=L.Adoption(0);
                                                      growth=g)
         @test_throws ArgumentError L.scenario_levels(res=0.5, com=L.Adoption(0), ev=L.Adoption(0))
@@ -135,4 +171,13 @@ end
     @test_throws ArgumentError L.run_command(["levels", "--com", "0%", "--ev", "0%", "--out", out]; testing=true)
     @test_throws ArgumentError L.run_command(["levels", "--target", "t.csv", "--res", "40%", "--out", out];
                                              testing=true)
+    # an ev level above 1 given directly; --ev-twh only with --target
+    redirect_stdout(devnull) do
+        L.run_command(["levels", "--res", "0%", "--com", "0%", "--ev", "240%", "--out", out]; testing=true)
+    end
+    @test JSON.parsefile(out)["ev"] == 2.4
+    @test_throws ArgumentError L.run_command(["levels", "--res", "120%", "--com", "0%", "--ev", "0%", "--out", out];
+                                             testing=true)
+    @test_throws ArgumentError L.run_command(["levels", "--res", "0%", "--com", "0%", "--ev", "0%", "--ev-twh", "8",
+                                              "--out", out]; testing=true)
 end

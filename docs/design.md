@@ -28,7 +28,7 @@ dates:
   over-electrification): "The chosen range is somewhat arbitrary, as the primary aim is to understand the sensitivity
   of the overall system reliability to the electrification rate."
 - The changes to the baseline network below, and this repository, which sienna_ny includes as a submodule
-  (2026-12-08). The EV model will follow when one is chosen (open item 1).
+  (2026-12-08).
 - Zone shares of the building load from NREL's county results, replacing those of sienna_ny's `test_run` configs
   (2026-12-09).
 - Zonal load from NYISO's measurements rather than GenX's (2026-12-09): "I'd rather stick with NYISO's measured load
@@ -37,6 +37,9 @@ dates:
   (2026-12-13; see "Commercial heat pumps").
 - Levels set to match GenX's energy rather than its peak (2026-12-13): "I'd rather match energy than peak (some peak
   differences are okay and might be the difference between a planning series and a "real" series)."
+- The EV model: acorn-julia's `04_EV_v2.ipynb`, evaluated by default at the mean temperature of each hour and the 23
+  before it, with linear extrapolation beyond -20 and 40 °C; the notebook's hourly temperature and a clamp at the end
+  values are options (2026-12-14; see "EV charging load").
 
 The baseline network built from those decisions has:
 - inputs: hour and day of year (UTC); each zone's temperature and its mean over the previous 24 hours; day of week
@@ -95,6 +98,13 @@ Choices made while building version 0.1 that Vivek has not reviewed:
   occurs once on 4 November. No ResStock file has been checked;
 - zonal temperature from TGW is made by acorn-julia's `tgw_to_zones` (which needs salem and geopandas); this package
   reads its output and does not repeat the extraction.
+
+Choices in the EV model that Vivek has not reviewed:
+- the charging curves are evaluated at New York standard time (UTC-5) all year, not at clock time, which moves to
+  daylight saving time from March to November;
+- weekdays come from the 2019 calendar, as for the other components, and holidays count as the weekdays they fall on,
+  as in the notebook;
+- the zonal fleet is acorn-julia's, 3,000,000 vehicles, whose source is not public (`src/data/PROVENANCE.md`).
 
 ## Tests of the baseline network against observed load
 
@@ -607,10 +617,149 @@ split: at 2025's level (`pjm-share --year 2025`) PJM_East's share is 23.3% rathe
 PJM_East. If the series are later scaled to GenX's demand region by region, the level changes only how each region's
 energy is spread over the hours.
 
+## EV charging load
+
+`src/ev.jl` ports acorn-julia's EV model, the notebook `04_EV_v2.ipynb`, which corrected two errors of the earlier
+`04_EV.ipynb` (the notebook calls them bugs): summing each hour's four 15-minute steps instead of averaging them, and
+holding the load constant beyond -20 and 40 °C. Its inputs are EVI-Pro Lite's charging profiles for a fleet of
+100,000 vehicles that drive 25 miles a day on average (README, "Data reference") and the zonal fleet of acorn-julia's
+model, 3,000,000 vehicles (`src/data/ev_fleet.csv`). The model:
+- sums the six charging types at each 15-minute step and averages each hour's four steps. Summing the four steps made
+  04_EV's loads four times too large: for hour 19 of a weekday at -20 °C, the sum is 460,446 kW per 100,000 vehicles
+  and the mean 115,111 kW;
+- fits one curve for each local hour and day type (weekday, weekend), 48 in all: a natural cubic spline through the
+  seven temperatures, extended beyond -20 and 40 °C along the line through the two end points on that side. 04_EV's
+  constant load beyond them is an option (`--ev-extrapolation clamp`);
+- gives each zone's load as its curve at the zone's temperature, times the zone's fleet over 100,000, in MW.
+
+### Temperature of each hour's curve
+
+EVI-Pro Lite's API specification defines `temp_c` as "Degrees in Celsius for the day on which load profile shape is
+desired", so each profile is a day's charging at one daily temperature. The notebook evaluates each hour's curve at
+that hour's own temperature, so the load at night follows the overnight low, and the coldest overnight hours fall
+below -20 °C, where the curves are extrapolated.
+
+By default the model instead takes the mean of the hour and the 23 before it (`trailing24`). The model assumes that
+overnight charging replaces the energy used in the previous day's driving, so the day that sets an hour's charging is
+the 24 hours ending at it. The trailing mean also changes smoothly: by at most 1.41 °C from one hour to the next, in
+any zone over 1982-2019. Where the record has fewer than 23 earlier hours (its first day), the mean is over the hours
+it has. TGW's historical file starts at 01:00 UTC on 1 January 1980, so its first complete year is 1981, and every
+year built from it has a full day before it.
+
+The mean of the local calendar day (`local_day`) is also offered, but it changes the load in a step at local
+midnight. From one day to the next, a zone's mean temperature for the day changes by 7.6 °C at the 95th percentile
+(up to 24.6 °C) over 1982-2019, and hour 0's load changes by up to 2.9% per °C between -20 and 40 °C.
+
+Over 1982-2019, TGW's hourly zonal temperature falls to -38.0 °C (zone D) and is below -20 °C in 0.87% of zone-hours;
+the trailing 24-hour mean falls to -34.6 °C and is below -20 °C in 0.52%. Neither exceeds 40 °C.
+
+### Time conventions
+
+- TGW's times are UTC: averaged over January of 2000-2019, the zones' mean temperature is lowest at 12:00 UTC (07:00
+  EST) and highest at 19:00 UTC (14:00 EST).
+- EVI-Pro Lite's profiles are in local time: "The first element of the load profile covers 12:00 AM - 12:15 AM", and
+  the files' steps run from 00:00 to 23:45.
+- The model evaluates the curves at New York standard-time hours and days of week of ACORN's 2019 calendar, the
+  calendar the other components use, and writes them at the weather year's UTC hours. Averaged by hour of day over
+  the year, the series then peaks at 23:00 UTC (18:00 EST), as EVI-Pro Lite's profiles peak at 18:00 or 19:00.
+- ACORN's shipped series (`time_series/historical/load_ev_1983.csv`) also peaks at 23:00 UTC averaged by hour of day,
+  but at 22:00 UTC in July. Its construction was reproduced: 04_EV's method (summed steps, clamp) on TGW's 1983, with
+  hour, day of week and temperature all taken from TGW's UTC timestamps as in the notebook, then the timestamps read
+  as New York clock time and converted to UTC. This rebuild is within 1 MW of the shipped series in 8,758 of its
+  8,760 hours, with an hourly correlation of 0.99999; the other two hours are the two UTC hours of the clock hour
+  repeated on 30 October 1983, when daylight saving time ended. The shipped series therefore follows New York clock
+  time, with daylight saving time, but each hour takes the temperature of five hours earlier (four in summer), and
+  its weekdays are 1983's.
+- With standard time all year, the evening peak in summer falls at 23:00 UTC, 19:00 EDT on the clock, an hour later
+  than in the shipped series (open item 9).
+
+### Comparison with ACORN's shipped series and between options
+
+The first table compares the series built for weather year 1983 under each option with ACORN's shipped series,
+statewide (A-K); the new series use the 2019 calendar. "Peak h" is the UTC hour at which the series, averaged by hour
+of day, is largest; r is the hourly correlation with the shipped series:
+
+| Series | TWh | Peak MW | Mean MW | Peak h | July peak h | r |
+|---|---|---|---|---|---|---|
+| shipped `load_ev_1983.csv` | 44.30 | 13,306 | 5,058 | 23 | 22 | |
+| trailing24, linear (default) | 11.06 | 3,424 | 1,262 | 23 | 23 | 0.9378 |
+| trailing24, clamp | 11.06 | 3,400 | 1,262 | 23 | 23 | 0.9378 |
+| hourly, linear (the notebook's temperature and extrapolation) | 11.09 | 3,427 | 1,266 | 23 | 23 | 0.9372 |
+| hourly, clamp | 11.09 | 3,398 | 1,266 | 23 | 23 | 0.9372 |
+| local_day, linear | 11.06 | 3,430 | 1,263 | 23 | 23 | 0.9379 |
+| local_day, clamp | 11.06 | 3,405 | 1,262 | 23 | 23 | 0.9379 |
+
+Since both use the same fleet, the default series has 0.249-0.250 of the shipped series' energy in every zone (A 1.378
+TWh against 5.512, J 2.147 against 8.617, K 2.304 against 9.229). Its peaks are 426 MW against 1,674 (A), 663 against
+2,589 (J) and 707 against 2,796 (K), and its hourly correlations by zone are 0.935-0.940. In the shipped series, the
+zones' shares of the energy differ from their shares of the fleet by at most 2.8% of the share (zone D), because of the
+zones' 1983 temperatures. The next table goes step by step from the shipped series' method to the default (statewide,
+1983):
+
+| Step | TWh | Peak MW | r |
+|---|---|---|---|
+| the shipped series' method, rebuilt | 44.31 | 13,306 | 0.99999 |
+| the four steps averaged, not summed | 11.08 | 3,326 | 0.99999 |
+| weekdays of the 2019 calendar | 11.08 | 3,352 | 0.960 |
+| the temperature of the hour itself, not of five hours earlier | 11.09 | 3,398 | 0.958 |
+| standard time all year (hourly, clamp) | 11.09 | 3,398 | 0.937 |
+| linear extrapolation (hourly, linear: the notebook's temperature and extrapolation) | 11.09 | 3,427 | 0.937 |
+| trailing 24-hour temperature (the default) | 11.06 | 3,424 | 0.938 |
+
+Averaging the steps divides the energy by four. The correlation then drops with the change of calendar (1983's
+weekdays against 2019's) and of clock (summer hours an hour later); the extrapolation changes only the coldest hours.
+
+The next table gives statewide energy and annual peak over the ACORN study's weather years, 1982-2019 (38 years). It
+also ranks 1994 and 2015 by annual peak, as the notebook does: its introduction blames 04_EV's clamp for the EV load
+failing "to peak during the coldest hours of the coldest known NY winters (Jan 1994, Feb 2015)".
+
+| Option | TWh mean | TWh range | Peak mean (MW) | Peak max (MW) | Year of max | 1994's rank | 2015's rank |
+|---|---|---|---|---|---|---|---|
+| trailing24, linear (default) | 11.05 | 10.89-11.14 | 3,397 | 3,509 | 1994 | 1 | 3 |
+| trailing24, clamp | 11.05 | 10.89-11.14 | 3,379 | 3,445 | 1985 | 3 | 8 |
+| hourly, linear | 11.07 | 10.91-11.16 | 3,417 | 3,548 | 1982 | 4 | 3 |
+| hourly, clamp | 11.07 | 10.91-11.16 | 3,386 | 3,453 | 1984 | 4 | 3 |
+| local_day, linear | 11.05 | 10.89-11.14 | 3,399 | 3,499 | 1994 | 1 | 3 |
+| local_day, clamp | 11.05 | 10.89-11.14 | 3,379 | 3,445 | 1985 | 2 | 5 |
+
+The lowest hour of any year under any option is 257 MW. Annual energy changes by 2.3% from the lowest year to the
+highest: the curves' daily energy is about 50% higher at -20 or 40 °C than at 20 °C, but a year's mix of temperatures
+changes little from one year to the next.
+
+The last table compares the coldest week of 1994 (from 00:00 EST on 15 January: fleet-weighted mean -18.1 °C, lowest
+hour -27.4 °C) with a mild week (from 00:00 EST on 7 June: mean 18.1 °C, the week whose mean is nearest 18 °C); both
+weeks have five weekdays on the 2019 calendar:
+
+| Option | Cold week GWh | Cold peak MW | Mild week GWh | Mild peak MW | Energy ratio | Peak ratio |
+|---|---|---|---|---|---|---|
+| trailing24, linear (default) | 269.2 | 3,509 | 187.3 | 2,577 | 1.437 | 1.362 |
+| trailing24, clamp | 266.4 | 3,439 | 187.3 | 2,577 | 1.422 | 1.334 |
+| hourly, linear | 268.7 | 3,504 | 189.4 | 2,619 | 1.419 | 1.338 |
+| hourly, clamp | 265.3 | 3,440 | 189.4 | 2,619 | 1.401 | 1.313 |
+| local_day, linear | 270.0 | 3,499 | 187.5 | 2,583 | 1.440 | 1.355 |
+| local_day, clamp | 267.2 | 3,441 | 187.5 | 2,583 | 1.425 | 1.332 |
+
+In the cold week, the trailing mean lowers the load overnight, when the hour's own temperature is lowest (435 MW at
+05:00 EST on average, against 450 MW with the hour's temperature), and raises it in the afternoon and evening, when
+the hour is warmer than the day before it (2,774 MW at 17:00 EST, against 2,749 MW).
+
+### EV level and number of vehicles
+
+At an ev level of 1, the default series is for 3,000,000 vehicles: over 1982-2019 it has 10.89-11.14 TWh a year (3,680
+kWh per vehicle on average), a mean load of 1,260 MW and annual peaks of 3,277-3,509 MW. The ev level is a multiple of
+the series' fleet, so a level above 1 stands for a larger fleet; it has no upper limit (Vivek, 2026-12-14). The res and
+com levels are shares of full adoption and at most 1 (README, "Purpose"). In the ACORN study of ny-energy-transition,
+the target is the New York demand of GenX's Current Policy case, and the split is EFS's High electrification, Moderate
+technology scenario in 2040. EFS's light-duty vehicles add 25.0 TWh in 2012 weather, or 24.3 TWh once EFS is rescaled to
+the target's energy (a factor of 0.974). The 2012 series has 10.9 TWh, so the ev level from EFS is about 2.2, the energy
+of about 6.7 million vehicles at 25 miles a day on average. Capping the ev level at 1 would move the other 13.4 TWh to
+the baseline, with the baseline's hourly shape (a baseline level of 1.111), and lower New York's coincident peak in 2012
+weather by 2.1 GW (41,691 against 43,768 MW).
+
 ## Open items
 
-1. EV load. As of 2026-12-08, Vivek is checking on an existing EV model. `ev.py` is a placeholder, and runs keep their
-   own `load_ev` files.
+1. EV load. The Julia package has acorn-julia's EV model ("EV charging load"); the Python version's `ev.py` is
+   still a placeholder. Still open: whether the curves should follow clock time, with daylight saving time (item 9).
 2. Levels. As of 2026-12-09, the `calibrate` command has not been run, and no level has been chosen for a run. Vivek
    (2026-12-09) named two ways to set them. The current one varies the EV and HVAC levels, set in `load_scaling`,
    until a portfolio just meets the reliability standard. The other matches GenX's electrification, which needs
@@ -667,3 +816,7 @@ energy is spread over the hours.
    the splits compared in "Splitting PJM between PJM_East and PJM_Rest": the PJM network's total times PJM_East's share
    with the cooling term. It uses only EIA-930's subregion files, TGW's temperatures and the PJM network, and no Data
    Miner data, so its PJM_East and PJM_Rest series can be shared. Still open: the scaling to GenX's demand.
+9. EV clock time. EVI-Pro Lite's profiles are in local time, and drivers' schedules follow clock time, which moves to
+   daylight saving time from March to November. The model uses standard time all year, just as the building networks
+   read NREL's timestamps as standard time, so from March to November its charging runs an hour late on the clock.
+   ACORN's shipped EV series follows clock time.

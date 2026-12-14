@@ -10,14 +10,16 @@ For each weather year, ny-load-model writes ACORN's load series (`load_<componen
 also writes the zone shares and bus participation factors that spread each zone's load over buses
 (`config/load/load_<component>_config.csv`).
 
-ACORN's load has four components, and this package writes three of them:
+ACORN's load has four components, and this package writes all four:
 - baseline: electricity use at the level of the last training year (2019 with the commands below), from neural
   networks trained on NYISO's historical zonal load and zonal temperature;
 - residential and commercial: the electricity that an NREL upgrade adds, from networks trained on NREL's ResStock
   and ComStock load profiles, times an electrification level for each zone. An upgrade is a set of measures that
   NREL applies to each modeled building that can take it; the defaults are ResStock upgrade 1 and ComStock upgrades 1
   and 8 together;
-- EV: not yet included. An ACORN run keeps its own `load_ev` files.
+- EV: the charging load of light-duty electric vehicles, from NREL's EVI-Pro Lite charging profiles at each zone's
+  temperature, times the number of vehicles in each zone (by default acorn-julia's fleet, 3,000,000 vehicles in all).
+  `build --ev` writes it; a run keeps its own bus participation factors for it (`load_ev_config.csv`).
 
 An electrification level of 1 is full adoption: every building in the NYISO region takes the upgrades that apply to
 it. The level is set in one of two places:
@@ -32,28 +34,32 @@ it. The level is set in one of two places:
 The baseline series is at the load level of the network's last training year (2019 with the commands below), so a
 `load_scaling` of 1.0 for `base` keeps that load level and 1.1 raises every hour by 10%.
 
-The `levels` command writes ACORN's `load_scaling` (base, res, com and ev) for series at full adoption. A
-component's EFS increase is EFS's increase from 2018 to a model year (`--efs-year`) in that component's end uses:
-space heating and cooling, and water heating, for res and com, and light-duty vehicles for ev. The levels are set in
-one of two ways:
+The `levels` command writes ACORN's `load_scaling` (base, res, com and ev) for series at a level of 1 (full adoption for
+res and com, the series' fleet for ev). A component's EFS increase is EFS's increase from 2018 to a model year
+(`--efs-year`) in that component's end uses: space heating and cooling, and water heating, for res and com, and
+light-duty vehicles for ev. The levels are set in one of two ways:
 - from a target load series in one weather year, such as the demand of the GenX case behind a portfolio. Each of
   res, com and ev takes the same share of the target's annual energy as its EFS increase is of EFS's total in the
-  model year, and the baseline takes the rest, so New York's annual energy equals the target's;
-- component by component: each of res, com and ev is a percentage of full adoption (`--res 40%`) or a multiple of
-  its EFS increase (`efs`, or `efs:2` for twice it). With `--efs`, a component not given is `efs`. Levels relative to
-  EFS are computed in 2012 weather, EFS's weather year.
+  model year, and the baseline takes the rest, so New York's annual energy equals the target's. `--ev-twh` fixes the
+  EV component's energy (TWh in the weather year) instead, for a target whose EV load does not come from EFS, and res
+  and com then take EFS's split of the rest of the target;
+- component by component: each of res, com and ev is a percentage (of full adoption for res and com, `--res 40%`; of the
+  series' fleet for ev, `--ev 240%`) or a multiple of its EFS increase (`efs`, or `efs:2` for twice it). With `--efs`, a
+  component not given is `efs`. Levels relative to EFS are computed in 2012 weather, EFS's weather year.
 
-The ev level scales the run's `load_ev` series, which `levels` takes to be full adoption. A target, or an ev level
-relative to EFS, needs that series as `--ev-series`. In the second way, `--base` sets the baseline's level. By
-default it is 1 without `--efs`; with `--efs`, the baseline takes EFS's increase in every other end use. With a
-target, the baseline takes the rest, and `--base` has no effect.
+The ev level scales the run's `load_ev` series and has no upper limit: the series that `build --ev` writes is for the
+fleet it is given, and an ev level of x stands for x times that fleet (`docs/design.md`, "EV level and number of
+vehicles"). A target, or an ev level relative to EFS, needs that series as `--ev-series`. In the second way, `--base`
+sets the baseline's level. By default it is 1 without `--efs`; with `--efs`, the baseline takes EFS's increase in every
+other end use. With a target, the baseline takes the rest, and `--base` has no effect.
 
-EFS's energy is multiplied by a factor before it is divided by a component's full-adoption energy. With a target,
-the factor makes EFS's total in the model year equal the target's energy. Otherwise it makes EFS's 2018 total equal
-the baseline's energy in 2012 weather, so that each EFS increase is the same fraction of the baseline's energy as it
-is of EFS's 2018 total; `--scale` sets another factor. An electrification level (res, com or ev) set from EFS or a
-target is at most 1, since a level above 1 would mean more than full adoption. The energy beyond full adoption goes to
-the baseline and takes the baseline's hourly shape; with `--base` set to a number, it is dropped.
+EFS's energy is multiplied by a factor before it is divided by a component's full-adoption energy. With a target, the
+factor makes EFS's total in the model year equal the target's energy. Otherwise it makes EFS's 2018 total equal the
+baseline's energy in 2012 weather, so that each EFS increase is the same fraction of the baseline's energy as it is of
+EFS's 2018 total; `--scale` sets another factor. A res or com level is at most 1, since at a level of 1 every building
+that can take the upgrade has it: a percentage above 100% is an error, and a level from EFS or a target is capped at 1.
+The energy beyond full adoption goes to the baseline and takes the baseline's hourly shape; with `--base` set to a
+number, it is dropped.
 
 For New York's neighbors in ACORN (ISO-NE, PJM and Ontario's IESO), ny-load-model writes one file per weather year
 with each region's total hourly load (`neighbor_load_<year>.csv`), from one network per region ("Neighboring regions"
@@ -99,6 +105,15 @@ are listed here; `docs/design.md` gives the evidence, and marks the choices that
   (`runs/low_RE_high_elec_iter0/construct_inputs.ipynb`, commit 5276057).
 - Day of week and holidays come from one calendar for every weather year: 2019 by default, because ACORN labels
   every weather year's series with 2019 dates.
+- The EV model is acorn-julia's `04_EV_v2.ipynb`: EVI-Pro Lite's hourly profile, a natural cubic spline through its
+  seven temperatures for each hour and day type, extended linearly beyond -20 and 40 °C, times each zone's fleet. Here
+  the curves are evaluated at New York standard-time hours and days of week on the 2019 calendar. The notebook takes
+  them from TGW's UTC timestamps, and ACORN's shipped series was made by reading that output as New York clock time, so
+  its charging follows clock time, with daylight saving time, but each hour takes the temperature of five hours earlier
+  (four in summer), and its weekdays are the weather year's (`docs/design.md`, "Time conventions"). Each hour's
+  temperature is by default the mean of that hour and the 23 before it, since EVI-Pro Lite's temperature is the day's;
+  the notebook uses the hour's own (`--ev-basis hourly`). The series are zonal, and a run's EV config spreads them over
+  buses; the notebook spreads them itself, with acorn-julia's bus ratios.
 - The county tables behind the zone shares and bus participation factors are shipped (`src/data/`), so the package
   needs no geopandas or shapefiles. The `county-increase` command adds or replaces one upgrade's rows of the county
   increase table (`county_increase.csv`), and `python/scripts/make_county_buses.py` rebuilds the bus table.
@@ -111,7 +126,8 @@ There is no journal article on the model yet.
 
 The New York model uses three datasets that are not stored in this repository: NYISO's zonal load, which
 `download-nyiso` downloads; NREL's building load profiles, whose aggregates `train-buildings` downloads; and zonal
-temperature from acorn-julia.
+temperature from acorn-julia. The EV model uses a fourth, NREL's EVI-Pro Lite charging profiles, of which the
+repository holds an hourly summary (below).
 
 NYISO publishes its integrated real-time actual load (palIntegrated) by zone and hour, one zip of daily CSV files per
 month. `download-nyiso` downloads each month from
@@ -160,6 +176,21 @@ Laboratory. https://doi.org/10.57931/1885756
 
 Jones et al. (2023, Scientific Data 10, 664, https://doi.org/10.1038/s41597-023-02485-5) describe how the
 simulations were made.
+
+The EV charging curves come from NREL's EVI-Pro Lite API
+(https://developer.nlr.gov/docs/transportation/evi-pro-lite-v1/; Wood, E., Evi-Pro Lite API,
+https://doi.org/10.15483/1855180), which gives a fleet's charging load in 15-minute steps for one weekday and one
+weekend day, by charging type (home L1 and L2, work L1 and L2, public L2 and public DC fast), at a daily temperature of
+-20, -10, 0, 10, 20, 30 or 40 °C. acorn-julia saved its output for a fleet of 100,000 vehicles that drive 25 miles a day
+on average as `data/load/EV/load_profiles/100000_25_<temperature>_.csv`. The files do not record the API's other
+settings, such as the mix of vehicles and of charging access. `src/data/ev_profiles.csv` is their hourly summary, which
+the `ev-profiles` command writes from the files: the six charging types summed at each step and each hour's four steps
+averaged, 336 rows of kW per 100,000 vehicles by hour, day type and temperature. The API's terms (the NLR Developer
+Network's, https://developer.nlr.gov/terms/, read 2026-12-14) say its data "may be used for any purpose whatsoever" and
+that the names of DOE, NLR (NREL until December 2025) and the Alliance for Energy Innovation may not be used to endorse
+or promote anyone who uses them. The zonal fleet, `src/data/ev_fleet.csv`, is that of acorn-julia's EV model
+(`compute_zonal_fleet` in its `src/python/ev_model.py`, which is not in the public repository), as its notebook prints
+it.
 
 For the neighboring regions, `download-isone`, `download-ieso`, `download-ferc714`, `download-eia930` and
 `download-pjm` download historical load:
@@ -390,8 +421,18 @@ julia --project=. -m NYLoadModel build --temperature zonal_T2C_historical_1980_2
     --series-dir time_series/historical --config-dir runs/<run>/config/load \
     --baseline-model models/baseline.network.json \
     --resstock-model models/resstock_up01.network.json --resstock-level levels_res.csv \
-    --comstock-model models/comstock_up01_08.network.json --comstock-level 0.1
+    --comstock-model models/comstock_up01_08.network.json --comstock-level 0.1 --ev
 ```
+
+`--ev` adds the EV series, `load_ev_<year>.csv`, from the packaged curves and fleet, and takes these options:
+- `--ev-fleet`: the number of vehicles, split over zones as in the packaged fleet, or a CSV file with columns zone and
+  vehicles (default: 3,000,000 vehicles);
+- `--ev-basis`: the temperature of each hour's curve, `trailing24` (the default: the mean of the hour and the 23
+  before it), `hourly` (the hour's own, as in acorn-julia's notebook) or `local_day` (the mean of the local
+  standard-time day, which makes the load step at midnight);
+- `--ev-extrapolation`: beyond -20 and 40 °C, `linear` (the default) or `clamp` (the curves' end values);
+- `--ev-profiles`: an hourly profile in kW per 100,000 vehicles in place of the packaged one, such as the output of
+  `julia --project=. -m NYLoadModel ev-profiles --dir <folder of EVI-Pro Lite files> --mean-dvmt 35 --out <file>`.
 
 For series at full adoption (`--resstock-level 1 --comstock-level 1`), `levels` writes the run's `load_scaling`.
 Levels from a target or relative to EFS need one EFS scenario's New York profiles. `download-efs` saves the
@@ -416,7 +457,7 @@ julia --project=. -m NYLoadModel levels --efs data/efs/efs_high_moderate_ny.csv 
     --resstock-model models/resstock_up01.network.json --comstock-model models/comstock_up01_08.network.json \
     --ev-series load_ev_2012.csv --out levels.json
 
-# percentages of full adoption, with the baseline at its 2019 level
+# percentages: of full adoption for res and com, of the EV series' fleet for ev; the baseline at its 2019 level
 julia --project=. -m NYLoadModel levels --res 40% --com 25% --ev 60% --out levels.json
 ```
 
@@ -640,6 +681,7 @@ and `julia --project=. -m NYLoadModel <command> --help` lists each command's opt
 | `buildings` | NREL downloads and the residential and commercial networks |
 | `efs` | download NREL's Electrification Futures Study profiles for one state; annual energy and increase by end use |
 | `levels` | electrification levels: by zone for the series, and ACORN's `load_scaling` from a target, EFS or adoption percentages |
+| `ev` | EVI-Pro Lite's charging curves and the EV series by zone |
 | `allocation` | zone shares and bus participation factors |
 | `sienna` | writers for ACORN's series and configs |
 | `build` | weather years in, ACORN files out |
