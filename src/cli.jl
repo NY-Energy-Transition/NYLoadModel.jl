@@ -67,6 +67,10 @@ function cli_settings(; testing::Bool=false)
             help = "download PUDL's FERC Form 714 hourly demand table and write PJM's hourly UTC total load " *
                    "(public data)"
             action = :command
+        "download-eia930"
+            help = "download EIA-930's half-year subregion files and write PJM's hourly UTC load by transmission " *
+                   "zone (public data)"
+            action = :command
         "neighbor-temperature"
             help = "average a file of TGW cell temperatures (python/scripts/hopper/extract_tgw_cells.py) into the " *
                    "temperature of every zone in neighbor_weights.csv"
@@ -111,7 +115,10 @@ function cli_settings(; testing::Bool=false)
                                    ("download-ieso", "--raw-dir", "e.g. 2002-2019"),
                                    ("download-pjm", "--raw-dir", "e.g. 2002-2019"),
                                    ("download-ferc714", "--raw-dir",
-                                    "e.g. 2006-2019; the PJM network trains on 2014 and 2016-2019")]
+                                    "e.g. 2006-2019; the PJM network trains on 2014 and 2016-2019"),
+                                   ("download-eia930", "--raw-dir",
+                                    "e.g. 2018-2026; the files start in July 2018, PJM's usable hours on 18 " *
+                                    "September 2018")]
         add_arg_table!(s[cmd],
                        "--years", Dict(:required => true, :help => years_help),
                        dir, Dict(:required => true),
@@ -362,6 +369,9 @@ function run_command(args::AbstractVector{<:AbstractString}; testing::Bool=false
         elseif cmd == "download-ferc714"
             FERC714.download(a["raw-dir"])
             load = FERC714.prepare(a["raw-dir"], first_year, last_year)
+        elseif cmd == "download-eia930"
+            EIA930.download(first_year, last_year, a["raw-dir"])
+            load = EIA930.prepare(a["raw-dir"], first_year, last_year)
         else
             PJM.download(first_year, last_year, a["raw-dir"]; pause=a["pause"])
             load = PJM.prepare(a["raw-dir"], first_year, last_year)

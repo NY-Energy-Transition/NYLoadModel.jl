@@ -37,6 +37,7 @@ include("isone.jl")
 include("ieso.jl")
 include("pjm.jl")
 include("ferc714.jl")
+include("eia930.jl")
 
 # networks and the load they predict
 include("networks.jl")
