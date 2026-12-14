@@ -65,7 +65,7 @@ For New York's neighbors in ACORN (ISO-NE, PJM and Ontario's IESO), ny-load-mode
 with each region's total hourly load (`neighbor_load_<year>.csv`), from one network per region ("Neighboring regions"
 below).
 The PJM column is PJM's total. `region-series --pjm-share` writes the GenX case's PJM_East and PJM_Rest in its place
-("PJM_East and PJM_Rest" below), as in the published series of 14 December 2026, whose columns are ISONE, PJM_East,
+("PJM_East and PJM_Rest" below), as in the series of release `data-2026-12-14`, whose columns are ISONE, PJM_East,
 PJM_Rest and IESO.
 
 ## Differences from acorn-julia's load model
@@ -636,15 +636,15 @@ julia --project=. -e 'using NYLoadModel; print(NYLoadModel.published_path("ny_ne
 | `ny_networks` | New York's networks: baseline, ResStock upgrade 1, and ComStock upgrades 1 and 8 |
 | `neighbor_networks` | the networks of ISO-NE, PJM (trained on FERC Form 714) and IESO, and PJM_East's share of PJM's load (`pjm_share.json`, fitted on EIA-930's load by PJM transmission zone) |
 | `ny_load_historical` | New York's baseline, residential and commercial series at full adoption, for TGW's historical weather years 1982-2019 |
-| `neighbor_load_<experiment>` | the neighbors' series for one TGW experiment, with columns ISONE, PJM_East, PJM_Rest and IESO: `historical` (1982-2019) or one of the eight futures (weather years 2021-2059 in the `_2020_2059` experiments and 2061-2099 in the `_2060_2099` experiments), for example `neighbor_load_rcp85hotter_2060_2099` |
+| `neighbor_load_<experiment>` | the neighbors' series for one TGW experiment: `historical` (1982-2019) or one of the eight futures (weather years 2021-2059 in the `_2020_2059` experiments and 2061-2099 in the `_2060_2099` experiments), for example `neighbor_load_rcp85hotter_2060_2099`; columns ISONE, PJM_East, PJM_Rest and IESO |
 
 Each folder's NOTICE.md gives the sources of its files and their terms, and the commit and settings that produced
-them. The release has no New York series for the future experiments, because their zone temperatures had not been
+them. Neither release has New York series for the future experiments, because their zone temperatures had not been
 extracted. The networks trained on load from PJM's Data Miner are not published, because PJM's terms prohibit
 redistributing data derived from Data Miner 2 without a PJM redistribution license
 (https://apiportal.pjm.com/content/html_widgets/dhb6u.html).
 
-The draft release `data-2026-12-13`, which the ACORN runs of 13 December 2026 used, holds the same networks and the
+Release `data-2026-12-13`, which the ACORN runs of 13 December 2026 used, holds the same networks and the
 neighbors' series with PJM's total in one column, and no share. `data-2026-12-14` adds `pjm_share.json` to
 `neighbor_networks` and splits PJM in each `neighbor_load_<experiment>`; in every hour PJM_East and PJM_Rest sum to
 the PJM column of `data-2026-12-13`, and ISONE and IESO are unchanged. Its `ny_networks` and `ny_load_historical` are
