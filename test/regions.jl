@@ -180,7 +180,7 @@ end
         anom = R.variable_anomaly(zt, clim, "season", R.COOLING_BASE, times)
         season_coef = [-0.002, 0.0, 0.004]
         with_t = share .+ [season_coef[R.SEASON_OF_MONTH[month(t)]] for t in times] .* anom[:, 1]
-        m = R.fit_share(synthetic_pjm_zones(times, with_t); zone_temp=zt)
+        m = R.fit_share(synthetic_pjm_zones(times, with_t); zone_temp=zt, term="season")
         @test m.term == "season" && isapprox(m.coefficients, season_coef; atol=2e-4)
         @test m.info["temperature_hours"] == length(times)
         @test_throws r"needs zone temperatures" R.predict_share(m, times)
@@ -200,6 +200,7 @@ end
         @test back.term == "cooling" && back.cooling_base == 15
         @test R.predict_share(back, times; zone_temp=zt) ≈ R.predict_share(m, times; zone_temp=zt)
         @test R.fit_share(load; zone_temp=zt, term="none").term == "none"
+        @test R.fit_share(load; zone_temp=zt).term == "cooling"   # the default with temperatures
         @test R.fit_share(load).term == "none"
         @test_throws r"one of" R.fit_share(load; zone_temp=zt, term="heating")
     end
@@ -220,9 +221,7 @@ end
         cooling_path = joinpath(dir, "cooling.json")
         redirect_stdout(devnull) do
             R.run_command(["pjm-share", "--load", joinpath(dir, "eia930.parquet"), "--temperature",
-                           joinpath(dir, "zones_2018_2020.parquet"), "--term", "cooling", "--cooling-base", "15",
-                           "--out",
-                           cooling_path])
+                           joinpath(dir, "zones_2018_2020.parquet"), "--cooling-base", "15", "--out", cooling_path])
         end
         c = R.load_share(cooling_path)
         @test c.term == "cooling" && c.cooling_base == 15 && length(c.coefficients) == 2

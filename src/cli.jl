@@ -338,11 +338,11 @@ function cli_settings(; testing::Bool=false)
             help = "zone temperatures (T2_zones_historical_1980_2019.parquet); if given, the share also has a " *
                    "temperature term (--term)"
         "--term"
-            default = "season"
-            range_tester = in(("season", "cooling"))
-            help = "the temperature term: season (PJM_East's temperature minus PJM_Rest's, a coefficient for each " *
-                   "season) or cooling (PJM_East's and PJM_Rest's cooling degrees above --cooling-base, with one " *
-                   "coefficient each for the whole year); the default is season"
+            default = "cooling"
+            range_tester = in(("cooling", "season"))
+            help = "the temperature term: cooling (PJM_East's and PJM_Rest's cooling degrees above --cooling-base, " *
+                   "with one coefficient each for the whole year) or season (PJM_East's temperature minus " *
+                   "PJM_Rest's, a coefficient for each season); the default is cooling"
         "--cooling-base"
             arg_type = Float64
             default = COOLING_BASE

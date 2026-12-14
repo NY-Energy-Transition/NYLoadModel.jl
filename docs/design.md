@@ -460,13 +460,13 @@ temperature overlap from 18 September 2018 to 31 December 2019: 11,231 hours wit
   It is fitted by least squares, weighted by PJM's load, on the 59,223 hours of the subregion files from 18 September
   2018 to June 2026 with every zone's load, and taken at 2019's level. B0 has no temperature term. B1 and B2 add one,
   fitted by the same least squares to the cells' residuals on the overlap, with each temperature variable taken as its
-  departure from its mean in the same month and UTC hour of TGW's historical run. B1 (`pjm-share --term season`, the
-  default) takes PJM_East's temperature minus PJM_Rest's, with a coefficient for each season: -0.0015 per K in December
-  to March, +0.0004 in April, May, October and November, and +0.0041 in June to September. B2
-  (`pjm-share --term cooling`) takes PJM_East's and PJM_Rest's cooling degrees (each hour's temperature above 18 °C,
-  or zero), with one coefficient each, the same in every month: +0.0053 per K for PJM_East's and -0.0041 for
-  PJM_Rest's. Heat above 18 °C thus raises PJM_East's share in any month: by 0.0012 per K when both regions warm alike,
-  and by more when PJM_East warms more than PJM_Rest.
+  departure from its mean in the same month and UTC hour of TGW's historical run. B1 (`pjm-share --term season`) takes
+  PJM_East's temperature minus PJM_Rest's, with a coefficient for each season: -0.0015 per K in December to March,
+  +0.0004 in April, May, October and November, and +0.0041 in June to September. B2 (`pjm-share --term cooling`, the
+  default) takes PJM_East's and PJM_Rest's cooling degrees (each hour's temperature above 18 °C, or zero), with one
+  coefficient each, the same in every month: +0.0053 per K for PJM_East's and -0.0041 for PJM_Rest's. Heat above 18 °C
+  thus raises PJM_East's share in any month: by 0.0012 per K when both regions warm alike, and by more when PJM_East
+  warms more than PJM_Rest.
 
 The level matters because PJM_Rest's load has grown faster than PJM_East's since 2019 ("Neighboring regions' load
 data"). Over all 59,223 hours, PJM_East's share of the energy is 24.25%, against 25.10% in 2019, the load level of the
@@ -593,16 +593,16 @@ PJM_East hour is 47.5 °C (PJM_Rest 40.4 °C), the largest share B2 gives is 0.3
 0.321 (19:00 UTC on 22 July 2019), and 0.311 from B1. Over the historical run and the eight future experiments, B2's
 largest share is 0.333, in rcp85cooler_2060_2099.
 
-Recommendation (2026-12-14, not yet reviewed by Vivek): B, with B2's share fitted on the complete half-years to June
-2026 and taken at 2019's level. Of the four approaches, B2 has the smallest hourly and daily-peak errors in PJM_East,
-and in PJM_Rest they are within 0.01 points of B1's. It removes B1's October shortfall in PJM_East's peaks, and its
-highest held-out load in PJM_East is 44.0 GW against B1's 42.7 GW, with 43.95 GW observed. Its two regions sum to the
-PJM network's total, so PJM's energy and peaks stay those of the published PJM series, and the total's response to
-temperature is the PJM network's, learned from five years. Its weak points are PJM_East's bias (+1.57% and +0.84%, the
-largest of the four) and autumn monthly peaks (up to 5.8% high); PJM_Rest's summer peak, which it puts further below the
-observed peak than B1 does (highest held-out load 106.7 and 106.6 GW against 108.1 and 107.9 GW, with 109.32 GW
+Decision: on 2026-12-14 Vivek chose B with B2's share, fitted on the complete half-years to June 2026 and taken at
+2019's level. In the comparison above, B2 has the smallest hourly and daily-peak errors in PJM_East of the four
+approaches, and in PJM_Rest they are within 0.01 points of B1's. It removes B1's October shortfall in PJM_East's peaks,
+and its highest held-out load in PJM_East is 44.0 GW against B1's 42.7 GW, with 43.95 GW observed. Its two regions sum
+to the PJM network's total, so PJM's energy and peaks stay those of the published PJM series, and the total's response
+to temperature is the PJM network's, learned from five years. Its weak points are PJM_East's bias (+1.57% and +0.84%,
+the largest of the four) and autumn monthly peaks (up to 5.8% high); PJM_Rest's summer peak, which it puts further below
+the observed peak than B1 does (highest held-out load 106.7 and 106.6 GW against 108.1 and 107.9 GW, with 109.32 GW
 observed); a temperature term fitted on 15.5 months; and held-out errors measured on the months its form was picked on,
-so they are optimistic (its hourly lead over B1 in PJM_East is 0.06 and 0.07 points). The share's level also changes the
+so they are optimistic (its hourly lead over B1 in PJM_East is 0.07 and 0.06 points). The share's level also changes the
 split: at 2025's level (`pjm-share --year 2025`) PJM_East's share is 23.3% rather than 25.1%, about 7% less energy for
 PJM_East. If the series are later scaled to GenX's demand region by region, the level changes only how each region's
 energy is spread over the hours.
@@ -663,7 +663,7 @@ energy is spread over the hours.
    before it. EIA-930's PJM total starts in July 2015 and is about 2% higher than FERC's ("Neighboring regions' load
    data").
 
-   The three networks were trained on 2026-12-13 ("Neighboring regions' networks"). Still open: how PJM's load is
-   split between PJM_East and PJM_Rest, to be settled with the scaling to GenX's demand. The PJM_East and PJM_Rest
-   series can be shared only if the split uses no Data Miner data. "Splitting PJM between PJM_East and PJM_Rest"
-   compares two splits that use only EIA-930's subregion files, TGW's temperatures and the PJM network.
+   The three networks were trained on 2026-12-13 ("Neighboring regions' networks"). On 2026-12-14 Vivek chose B2 from
+   the splits compared in "Splitting PJM between PJM_East and PJM_Rest": the PJM network's total times PJM_East's share
+   with the cooling term. It uses only EIA-930's subregion files, TGW's temperatures and the PJM network, and no Data
+   Miner data, so its PJM_East and PJM_Rest series can be shared. Still open: the scaling to GenX's demand.

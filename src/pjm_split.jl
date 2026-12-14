@@ -12,10 +12,10 @@
 # than PJM_East's since 2019 and the network's total is at that year's load level. The optional temperature term is
 # one of two, each a sum of coefficients times temperature variables, each variable taken as its departure from its
 # mean in the same month and UTC hour over the temperature record's complete years:
+# - "cooling" (the default): PJM_East's and PJM_Rest's cooling degrees, each hour's temperature above a base (18 °C
+#   by default) or zero, with one coefficient each, the same in every month;
 # - "season": ΔT, PJM_East's temperature minus PJM_Rest's (`region_temperature`), with one coefficient for each
-#   season (December to March, April and May with October and November, June to September);
-# - "cooling": PJM_East's and PJM_Rest's cooling degrees, their temperatures' excess over a base (18 °C by default),
-#   with one coefficient each, the same in every month.
+#   season (December to March, April and May with October and November, June to September).
 # The coefficients are fitted by the same weighted least squares to the cells' residuals on the hours with both load
 # and temperature (from 18 September 2018 to the end of TGW's historical run in 2019). PJM_Rest is the total minus
 # PJM_East.
@@ -122,16 +122,16 @@ function term_regressors(term::AbstractString, anom::AbstractMatrix, times::Abst
 end
 
 """
-    fit_share(load; zone_temp=nothing, term="season", cooling_base=COOLING_BASE,
+    fit_share(load; zone_temp=nothing, term="cooling", cooling_base=COOLING_BASE,
               year=maximum(REGIONS["PJM"].years), timezone=NY_TZ, holidays="US")
 
 Fit PJM_East's share of PJM's load (see the top of this file) on the hours of `load` (a table of transmission zones,
 such as `EIA930.prepare`'s; pass only the hours to fit on) in which both regions have load. `year` is the year whose
 level the split uses; it must be one of the years fitted. With `zone_temp` (zone temperatures from
-`neighbor-temperature`), the share also has the temperature term `term` ("season" or "cooling", with cooling degrees
-above `cooling_base` °C), fitted on the hours that have temperature too.
+`neighbor-temperature`), the share also has the temperature term `term` ("cooling", with cooling degrees above
+`cooling_base` °C, or "season"), fitted on the hours that have temperature too.
 """
-function fit_share(load::AbstractDataFrame; zone_temp=nothing, term::AbstractString="season",
+function fit_share(load::AbstractDataFrame; zone_temp=nothing, term::AbstractString="cooling",
                    cooling_base::Real=COOLING_BASE, year::Integer=maximum(REGIONS["PJM"].years),
                    timezone::AbstractString=NY_TZ, holidays::AbstractString="US")
     term in SHARE_TERMS || throw(ArgumentError("the temperature term is one of $SHARE_TERMS"))
