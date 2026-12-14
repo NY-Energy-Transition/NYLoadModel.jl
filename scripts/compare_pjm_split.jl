@@ -4,8 +4,9 @@
 #   zones in EIA-930's subregion files and TGW's historical temperatures, which overlap from 18 September 2018 to the
 #   end of 2019;
 # - B: the PJM network's total times PJM_East's share of it (`fit_share`), fitted on EIA-930's subregions from
-#   18 September 2018 to the end of the last complete half-year, without temperature (B0) or with PJM_East's
-#   temperature minus PJM_Rest's (B1).
+#   18 September 2018 to the end of the last complete half-year, without temperature (B0), with PJM_East's
+#   temperature minus PJM_Rest's by season (B1, term "season") or with PJM_East's and PJM_Rest's cooling degrees above
+#   18 °C (B2, term "cooling").
 #
 # Usage:
 #   julia --project=. scripts/compare_pjm_split.jl train <fold> <EIA-930 load> <FERC 714 load> <TGW zone dir> <out dir>
@@ -19,7 +20,7 @@
 # (blocked cross-validation by month); and `final`, A's two networks on all of September 2018 to December 2019. The
 # held-out folds also train a PJM network on FERC Form 714's total without the test months, which B splits there.
 # Folds can run in parallel. `compare` writes to <out dir>:
-# - heldout.csv: errors and bias of each approach and region on the test months of `holdout` and of `m7`-`m12`;
+# - heldout.csv: errors, bias and peaks of each approach and region on the test months of `holdout` and `m7`-`m12`;
 # - historical.csv: for each TGW historical weather year, A's PJM_East + PJM_Rest against the PJM network's total;
 # - annual.csv: each experiment's annual energy (TWh) and peak (GW) by approach and region, and futures.csv, their
 #   means over each experiment and the changes from the historical experiment's.
@@ -67,19 +68,27 @@ function complete_until(times)
     return t == start ? t : start
 end
 
-"""Errors of `pred` against `obs` at `times` (hours where `obs` is known): hourly, daily-peak (Eastern days) and
-monthly-peak, in percent of the observed values."""
+"""Errors of `pred` against `obs` at `times` (hours where `obs` is known): the bias, mean absolute percentage error,
+RMSE (MW) and R² of the hourly load; the errors (%) of daily peaks (Eastern days), of the 10 days with the highest
+observed peaks and of monthly peaks (UTC months), also month by month; and the highest predicted and observed loads
+(GW)."""
 function errors(times, obs, pred)
     ok = .!isnan.(obs)
     t, o, p = times[ok], obs[ok], pred[ok]
     days = Date.(N.local_time.(t, Ref(TZ)))
     d = combine(groupby(DataFrame(day=days, o=o, p=p), "day"), "o" => maximum => "o", "p" => maximum => "p")
-    mo = combine(groupby(DataFrame(m=month.(t), o=o, p=p), "m"), "o" => maximum => "o", "p" => maximum => "p")
+    mo = sort(combine(groupby(DataFrame(m=month.(t), o=o, p=p), "m"), "o" => maximum => "o", "p" => maximum => "p"),
+              "m")
+    top = first(sort(d, "o"; rev=true), 10)
     pct(a, b) = 100 .* (a .- b) ./ b
-    return (hours=length(o), bias_pct=100 * (mean(p) - mean(o)) / mean(o), mape_pct=mean(abs.(pct(p, o))),
-            rmse_mw=sqrt(mean(abs2, p .- o)), r2=1 - sum(abs2, p .- o) / sum(abs2, o .- mean(o)),
-            daily_peak_mape_pct=mean(abs.(pct(d.p, d.o))), daily_peak_bias_pct=mean(pct(d.p, d.o)),
-            monthly_peak_mape_pct=mean(abs.(pct(mo.p, mo.o))), monthly_peak_bias_pct=mean(pct(mo.p, mo.o)))
+    by_month = NamedTuple(Symbol("peak_pct_m$m") => e for (m, e) in zip(mo.m, pct(mo.p, mo.o)))
+    return merge((hours=length(o), bias_pct=100 * (mean(p) - mean(o)) / mean(o), mape_pct=mean(abs.(pct(p, o))),
+                  rmse_mw=sqrt(mean(abs2, p .- o)), r2=1 - sum(abs2, p .- o) / sum(abs2, o .- mean(o)),
+                  daily_peak_mape_pct=mean(abs.(pct(d.p, d.o))), daily_peak_bias_pct=mean(pct(d.p, d.o)),
+                  top10_mean_pct=mean(pct(top.p, top.o)), top10_min_pct=minimum(pct(top.p, top.o)),
+                  top10_max_pct=maximum(pct(top.p, top.o)), monthly_peak_mape_pct=mean(abs.(pct(mo.p, mo.o))),
+                  monthly_peak_bias_pct=mean(pct(mo.p, mo.o)), peak_gw=maximum(p) / 1e3, obs_peak_gw=maximum(o) / 1e3),
+                 by_month)
 end
 
 """Each approach's predictions for the test hours of one fold, with the observed load."""
@@ -97,8 +106,8 @@ function fold_predictions(fold, eia, ferc_obs, zt, out, share_until)
     total = N.predict(N.load_model(joinpath(dir, "PJM.network.json")), N.region_temperature_of(zt, "PJM"); times)
     fit_hours = eia[(eia.time .< share_until) .& .!test.(eia.time), :]
     observed_total = DataFrame(time=times, PJM=obs.total)
-    for (name, temp) in (("B0", nothing), ("B1", zt))
-        s = N.fit_share(fit_hours; zone_temp=temp)
+    for (name, temp, term) in (("B0", nothing, "none"), ("B1", zt, "season"), ("B2", zt, "cooling"))
+        s = N.fit_share(fit_hours; zone_temp=temp, term)
         b = N.split_pjm(total, s; zone_temp=temp)
         pred[!, "$(name)_East"], pred[!, "$(name)_Rest"] = b.PJM_East, b.PJM_Rest
         # the share's own error: the observed total split by the share model
@@ -118,14 +127,17 @@ function heldout_table(eia, ferc, zt, out, share_until)
         p = vcat([fold_predictions(f, eia, ferc, zt, out, share_until) for f in folds]...)
         sort!(p, "time")
         N.write_table(joinpath(out, "heldout_$design.parquet"), p)
-        for approach in ("A", "B0", "B1", "B0share", "B1share"), region in ("East", "Rest")
+        for approach in ("A", "B0", "B1", "B2", "B0share", "B1share", "B2share"), region in ("East", "Rest")
             e = errors(p.time, p[!, "obs_$region"], p[!, "$(approach)_$region"])
-            push!(rows, merge((design=design, approach=approach, region="PJM_$region"), e))
+            push!(rows, merge((design=design, approach=approach, region="PJM_$region"), e); cols=:union)
         end
         tot = p.obs_East .+ p.obs_Rest
-        push!(rows, merge((design=design, approach="A", region="PJM"), errors(p.time, tot, p.A_East .+ p.A_Rest)))
-        push!(rows, merge((design=design, approach="B", region="PJM"), errors(p.time, tot, p.network_total)))
-        push!(rows, merge((design=design, approach="FERC", region="PJM"), errors(p.time, tot, p.FERC_total)))
+        push!(rows, merge((design=design, approach="A", region="PJM"), errors(p.time, tot, p.A_East .+ p.A_Rest));
+              cols=:union)
+        push!(rows, merge((design=design, approach="B", region="PJM"), errors(p.time, tot, p.network_total));
+              cols=:union)
+        push!(rows, merge((design=design, approach="FERC", region="PJM"), errors(p.time, tot, p.FERC_total));
+              cols=:union)
     end
     return rows
 end
@@ -180,16 +192,20 @@ function compare(eia_path, ferc_path, tgw_dir, pjm_path, out)
     N.model_region(pjm) == "PJM" || error("$pjm_path is not PJM's network")
     fit_hours = eia[eia.time .< share_until, :]
     b0 = N.fit_share(fit_hours)
-    b1 = N.fit_share(fit_hours; zone_temp=zt)
+    b1 = N.fit_share(fit_hours; zone_temp=zt, term="season")
+    b2 = N.fit_share(fit_hours; zone_temp=zt, term="cooling")
     N.save_share(joinpath(out, "share_B0.json"), b0)
     N.save_share(joinpath(out, "share_B1.json"), b1)
-    println("B1 slopes (share per K of the East-minus-Rest anomaly): Dec-Mar, Apr-May and Oct-Nov, Jun-Sep ",
-            round.(b1.slopes; digits=5))
+    N.save_share(joinpath(out, "share_B2.json"), b2)
+    println("B1 coefficients (share per K of the East-minus-Rest anomaly): Dec-Mar, Apr-May and Oct-Nov, Jun-Sep ",
+            round.(b1.coefficients; digits=5))
+    println("B2 coefficients (share per K of PJM_East's and PJM_Rest's cooling-degree anomalies): ",
+            round.(b2.coefficients; digits=5))
     annual = DataFrame()
     for f in sort(filter(f -> startswith(f, "T2_zones_") && endswith(f, ".parquet"), readdir(tgw_dir)))
         experiment = f[10:end-8]
         z = experiment == HISTORICAL ? zt : zone_temps(tgw_dir, experiment)
-        shares = Dict("B0" => (b0, nothing), "B1" => (b1, z))
+        shares = Dict("B0" => (b0, nothing), "B1" => (b1, z), "B2" => (b2, z))
         append!(annual, experiment_annual(experiment, z, a_east, a_rest, pjm, shares))
         println("$experiment done")
     end

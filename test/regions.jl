@@ -172,18 +172,36 @@ end
         @test R.predict_share(back, times) == R.predict_share(m, times) && back.year == 2019
     end
 
-    @testset "temperature term" begin
+    @testset "temperature terms" begin
         zt = synthetic_zone_temperature(2018:2020)
-        clim = R.dT_climatology(zt)
-        anom = R.dT_anomaly(zt, clim, times)
-        slopes = [-0.002, 0.0, 0.004]
-        with_t = share .+ [slopes[R.SEASON_OF_MONTH[month(t)]] for t in times] .* anom
+        # season: ΔT's anomaly, with a coefficient for each season
+        clim = R.variable_climatology(zt, "season", R.COOLING_BASE)
+        @test size(clim) == (12, 24, 1)
+        anom = R.variable_anomaly(zt, clim, "season", R.COOLING_BASE, times)
+        season_coef = [-0.002, 0.0, 0.004]
+        with_t = share .+ [season_coef[R.SEASON_OF_MONTH[month(t)]] for t in times] .* anom[:, 1]
         m = R.fit_share(synthetic_pjm_zones(times, with_t); zone_temp=zt)
-        @test isapprox(m.slopes, slopes; atol=2e-4)
+        @test m.term == "season" && isapprox(m.coefficients, season_coef; atol=2e-4)
         @test m.info["temperature_hours"] == length(times)
         @test_throws r"needs zone temperatures" R.predict_share(m, times)
         back = R.load_share(R.save_share(joinpath(mktempdir(), "share.json"), m))
         @test R.predict_share(back, times; zone_temp=zt) ≈ R.predict_share(m, times; zone_temp=zt)
+        # cooling: PJM_East's and PJM_Rest's cooling degrees, with one coefficient each in every month
+        _, x = R.temperature_variables(zt, "cooling", 15)
+        @test size(x, 2) == 2 && all(x .>= 0) && any(x .> 0)
+        clim = R.variable_climatology(zt, "cooling", 15)
+        anom = R.variable_anomaly(zt, clim, "cooling", 15, times)
+        coef = [0.005, -0.004]
+        m = R.fit_share(synthetic_pjm_zones(times, share .+ anom * coef); zone_temp=zt, term="cooling",
+                        cooling_base=15)
+        @test m.term == "cooling" && m.cooling_base == 15 && size(m.climatology) == (12, 24, 2)
+        @test isapprox(m.coefficients, coef; atol=5e-4)
+        back = R.load_share(R.save_share(joinpath(mktempdir(), "share.json"), m))
+        @test back.term == "cooling" && back.cooling_base == 15
+        @test R.predict_share(back, times; zone_temp=zt) ≈ R.predict_share(m, times; zone_temp=zt)
+        @test R.fit_share(load; zone_temp=zt, term="none").term == "none"
+        @test R.fit_share(load).term == "none"
+        @test_throws r"one of" R.fit_share(load; zone_temp=zt, term="heating")
     end
 
     @testset "series and commands" begin
@@ -198,6 +216,16 @@ end
         end
         m = R.load_share(share_path)
         @test sort(collect(keys(m.levels))) == [2018, 2019] && m.year == 2019
+        R.write_table(joinpath(dir, "zones_2018_2020.parquet"), synthetic_zone_temperature(2018:2020))
+        cooling_path = joinpath(dir, "cooling.json")
+        redirect_stdout(devnull) do
+            R.run_command(["pjm-share", "--load", joinpath(dir, "eia930.parquet"), "--temperature",
+                           joinpath(dir, "zones_2018_2020.parquet"), "--term", "cooling", "--cooling-base", "15",
+                           "--out",
+                           cooling_path])
+        end
+        c = R.load_share(cooling_path)
+        @test c.term == "cooling" && c.cooling_base == 15 && length(c.coefficients) == 2
         models = [region_toy("ISONE"; seed=1), region_toy("PJM"; seed=2)]
         summary = redirect_stdout(devnull) do
             R.write_region_series(models, zt, [2016], joinpath(dir, "series"); share=m)

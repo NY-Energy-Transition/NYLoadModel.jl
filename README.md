@@ -540,9 +540,11 @@ PJM_Rest (the other 12). EIA-930's subregion files give PJM's hourly load by tra
 and TGW's historical temperatures end in 2019, so the two overlap for 15.5 months. The package gives each region its
 load in two ways, compared in `docs/design.md` ("Splitting PJM between PJM_East and PJM_Rest"):
 - `pjm-share` fits PJM_East's share of PJM's load on the subregion files, with a value for each month, Eastern hour
-  and day type and, with `--temperature`, a term in PJM_East's temperature minus PJM_Rest's. Then
-  `region-series --pjm-share` writes PJM_East (the PJM network's total times the share) and PJM_Rest (the rest) in
-  place of the PJM column;
+  and day type and, with `--temperature`, a temperature term: `--term season` (the default) for PJM_East's
+  temperature minus PJM_Rest's, with a coefficient for each season, or `--term cooling` for PJM_East's and
+  PJM_Rest's cooling degrees above `--cooling-base` (default 18 °C), with one coefficient each for the whole year.
+  Then `region-series --pjm-share` writes PJM_East (the PJM network's total times the share) and PJM_Rest (the rest)
+  in place of the PJM column;
 - `train-region --region PJM_East` and `--region PJM_Rest` train a network for each region on the sum of its zones,
   like the other neighbors' networks, on the overlap only.
 
@@ -553,7 +555,8 @@ julia --project=. -m NYLoadModel download-eia930 --years 2018-2026 --raw-dir dat
 
 # PJM_East's share, fitted on the complete half-years, at 2019's level (the PJM network's year input)
 julia --project=. -m NYLoadModel pjm-share --load data/eia930/pjm_zones_2018_2026.parquet --until 2026-07-01 \
-    --temperature data/neighbors/tgw/T2_zones_historical_1980_2019.parquet --out models/pjm_share.json
+    --temperature data/neighbors/tgw/T2_zones_historical_1980_2019.parquet --term cooling \
+    --out models/pjm_share.json
 julia --project=. -m NYLoadModel region-series \
     --temperature data/neighbors/tgw/T2_zones_historical_1980_2019.parquet --years all \
     --model models/isone.network.json models/pjm.network.json models/ieso.network.json \

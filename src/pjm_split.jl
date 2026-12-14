@@ -3,22 +3,28 @@
 # PJM's network predicts PJM's total (regions.jl). EIA-930's subregion files give PJM's load by transmission zone from
 # 18 September 2018 (eia930.jl), from which PJM_East's share of the total, East / (East + Rest), is modeled as
 #
-#     share = cell(month, hour, day type) + level(year) + slope(season) × (ΔT - climatology of ΔT)
+#     share = cell(month, hour, day type) + level(year) + temperature term
 #
 # with month, hour and day type (weekday, Saturday, or Sunday or holiday) in Eastern time. The cells and each year's
 # level are fitted together by least squares weighted by PJM's total load, so that the split keeps each cell's energy,
 # on every hour with both regions' load; no temperature is needed for them, so they use every year of the files. The
 # level is that of one year, by default the PJM network's last training year, since PJM_Rest's load has grown faster
-# than PJM_East's since 2020 and the network's total is at that year's load level. The optional last term takes ΔT,
-# PJM_East's temperature minus PJM_Rest's (`region_temperature`), as its departure from the mean of the same month and
-# UTC hour over the temperature record's complete years; one slope per season (December to March, April and May with
-# October and November, June to September) is fitted to the cells' residuals on the hours with both load and
-# temperature (from 18 September 2018 to the end of TGW's historical run in 2019). PJM_Rest is the total minus
+# than PJM_East's since 2019 and the network's total is at that year's load level. The optional temperature term is
+# one of two, each a sum of coefficients times temperature variables, each variable taken as its departure from its
+# mean in the same month and UTC hour over the temperature record's complete years:
+# - "season": ΔT, PJM_East's temperature minus PJM_Rest's (`region_temperature`), with one coefficient for each
+#   season (December to March, April and May with October and November, June to September);
+# - "cooling": PJM_East's and PJM_Rest's cooling degrees, their temperatures' excess over a base (18 °C by default),
+#   with one coefficient each, the same in every month.
+# The coefficients are fitted by the same weighted least squares to the cells' residuals on the hours with both load
+# and temperature (from 18 September 2018 to the end of TGW's historical run in 2019). PJM_Rest is the total minus
 # PJM_East.
 
 const DAY_TYPES = ("weekday", "Saturday", "Sunday or holiday")
 const SEASON_OF_MONTH = (1, 1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1)       # 1 Dec-Mar, 2 Apr-May and Oct-Nov, 3 Jun-Sep
 const SHARE_REGIONS = ("PJM_East", "PJM_Rest")
+const SHARE_TERMS = ("none", "season", "cooling")
+const COOLING_BASE = 18.0
 
 """PJM_East's share of PJM's load by calendar cell and year, and optionally by temperature (see above)."""
 struct ShareModel
@@ -27,8 +33,10 @@ struct ShareModel
     year::Int                        # the year whose level the split uses
     timezone::String
     holidays::String
-    slopes::Vector{Float64}          # share per K of ΔT's anomaly, by season; empty for no temperature term
-    climatology::Matrix{Float64}     # month × UTC hour: mean ΔT (K), from which the anomaly is taken
+    term::String                     # the temperature term: "none", "season" or "cooling" (see above)
+    cooling_base::Float64            # base temperature (°C) of the cooling degrees
+    coefficients::Vector{Float64}    # the term's coefficients, share per K of each regressor
+    climatology::Array{Float64, 3}   # month × UTC hour × variable: each temperature variable's mean
     info::Dict{String, Any}
 end
 
@@ -60,43 +68,74 @@ function east_share(load::AbstractDataFrame)
     return out
 end
 
-"""ΔT, PJM_East's temperature minus PJM_Rest's (K), from zone temperatures: `time` and `dT`."""
-function east_minus_rest(zone_temp::AbstractDataFrame)
+"""
+    temperature_variables(zone_temp, term, cooling_base)
+
+The UTC times of `zone_temp` and a matrix of the temperature variables of `term` at them, one column per variable:
+ΔT, PJM_East's temperature minus PJM_Rest's, for "season"; PJM_East's and PJM_Rest's cooling degrees above
+`cooling_base` (°C) for "cooling".
+"""
+function temperature_variables(zone_temp::AbstractDataFrame, term::AbstractString, cooling_base::Real)
     e = region_temperature(zone_temp, "PJM_East")
     r = region_temperature(zone_temp, "PJM_Rest")
-    return DataFrame("time" => e.time, "dT" => e.PJM_East .- r.PJM_Rest)
+    e.time == r.time || throw(ArgumentError("PJM_East's and PJM_Rest's temperatures have different hours"))
+    term == "season" && return e.time, reshape(e.PJM_East .- r.PJM_Rest, :, 1)
+    term == "cooling" && return e.time, hcat(max.(e.PJM_East .- cooling_base, 0.0),
+                                             max.(r.PJM_Rest .- cooling_base, 0.0))
+    throw(ArgumentError("no temperature variables for the term \"$term\""))
 end
 
-"""Mean ΔT by month and UTC hour over the complete years of `zone_temp`."""
-function dT_climatology(zone_temp::AbstractDataFrame)
-    d = east_minus_rest(zone_temp)
-    d = d[in(Set(complete_years(zone_temp))).(year.(d.time)), :]
-    nrow(d) > 0 || throw(ArgumentError("the temperature record has no complete year"))
-    c = zeros(12, 24)
+"""Each temperature variable's mean by month and UTC hour over the complete years of `zone_temp`."""
+function variable_climatology(zone_temp::AbstractDataFrame, term::AbstractString, cooling_base::Real)
+    t, x = temperature_variables(zone_temp, term, cooling_base)
+    keep = in(Set(complete_years(zone_temp))).(year.(t))
+    any(keep) || throw(ArgumentError("the temperature record has no complete year"))
+    c = zeros(12, 24, size(x, 2))
     n = zeros(Int, 12, 24)
-    for (t, x) in zip(d.time, d.dT)
-        c[month(t), hour(t) + 1] += x
-        n[month(t), hour(t) + 1] += 1
+    for i in findall(keep)
+        a, b = month(t[i]), hour(t[i]) + 1
+        n[a, b] += 1
+        c[a, b, :] .+= x[i, :]
     end
     return c ./ n
 end
 
-"""ΔT's departure from `clim` at each of `times`, NaN where `zone_temp` has no temperature."""
-function dT_anomaly(zone_temp::AbstractDataFrame, clim::AbstractMatrix, times::AbstractVector{DateTime})
-    d = at_times(east_minus_rest(zone_temp), times).dT
-    return [x - clim[month(t), hour(t) + 1] for (t, x) in zip(times, d)]
+"""The temperature variables' departures from `clim` at each of `times`; rows are NaN where `zone_temp` has none."""
+function variable_anomaly(zone_temp::AbstractDataFrame, clim::AbstractArray{<:Real, 3}, term::AbstractString,
+                          cooling_base::Real, times::AbstractVector{DateTime})
+    t, x = temperature_variables(zone_temp, term, cooling_base)
+    row = Dict(v => i for (i, v) in enumerate(t))
+    out = fill(NaN, length(times), size(x, 2))
+    for (k, v) in enumerate(times)
+        i = get(row, v, 0)
+        i == 0 || (out[k, :] .= x[i, :] .- clim[month(v), hour(v) + 1, :])
+    end
+    return out
+end
+
+"""The term's regressors: for "cooling", the anomalies; for "season", ΔT's anomaly in one column per season, zero
+outside that season."""
+function term_regressors(term::AbstractString, anom::AbstractMatrix, times::AbstractVector{DateTime})
+    term == "season" || return anom
+    season = [SEASON_OF_MONTH[month(t)] for t in times]
+    return hcat([anom[:, 1] .* (season .== k) for k in 1:3]...)
 end
 
 """
-    fit_share(load; zone_temp=nothing, year=maximum(REGIONS["PJM"].years), timezone=NY_TZ, holidays="US")
+    fit_share(load; zone_temp=nothing, term="season", cooling_base=COOLING_BASE,
+              year=maximum(REGIONS["PJM"].years), timezone=NY_TZ, holidays="US")
 
 Fit PJM_East's share of PJM's load (see the top of this file) on the hours of `load` (a table of transmission zones,
 such as `EIA930.prepare`'s; pass only the hours to fit on) in which both regions have load. `year` is the year whose
 level the split uses; it must be one of the years fitted. With `zone_temp` (zone temperatures from
-`neighbor-temperature`), the share also follows ΔT, fitted on the hours that have temperature too.
+`neighbor-temperature`), the share also has the temperature term `term` ("season" or "cooling", with cooling degrees
+above `cooling_base` °C), fitted on the hours that have temperature too.
 """
-function fit_share(load::AbstractDataFrame; zone_temp=nothing, year::Integer=maximum(REGIONS["PJM"].years),
+function fit_share(load::AbstractDataFrame; zone_temp=nothing, term::AbstractString="season",
+                   cooling_base::Real=COOLING_BASE, year::Integer=maximum(REGIONS["PJM"].years),
                    timezone::AbstractString=NY_TZ, holidays::AbstractString="US")
+    term in SHARE_TERMS || throw(ArgumentError("the temperature term is one of $SHARE_TERMS"))
+    zone_temp === nothing && (term = "none")
     s = east_share(load)
     nrow(s) > 0 || throw(ArgumentError("no hours with load in every transmission zone"))
     m, h, d, y = share_cells(s.time; timezone, holidays)
@@ -128,22 +167,24 @@ function fit_share(load::AbstractDataFrame; zone_temp=nothing, year::Integer=max
                              "annual_share" => Dict(string(v) => sum(s.PJM_East[y .== v]) / sum(s.total[y .== v])
                                                     for v in years),
                              "rms_error" => sqrt(sum(s.total .* (s.share .- fitted) .^ 2) / sum(s.total)))
-    slopes, clim = Float64[], zeros(12, 24)
-    if zone_temp !== nothing
-        clim = dT_climatology(zone_temp)
-        anom = dT_anomaly(zone_temp, clim, s.time)
-        ok = .!isnan.(anom)
+    coefficients, clim = Float64[], zeros(12, 24, 0)
+    if term != "none"
+        clim = variable_climatology(zone_temp, term, cooling_base)
+        anom = variable_anomaly(zone_temp, clim, term, cooling_base, s.time)
+        ok = vec(all(!isnan, anom; dims=2))
         count(ok) > 0 || throw(ArgumentError("no hours with both load and temperature"))
-        season = [SEASON_OF_MONTH[x] for x in month.(s.time)]
-        r = s.share .- fitted
-        slopes = map(1:3) do k
-            sel = ok .& (season .== k)
-            any(sel) || throw(ArgumentError("no hours with load and temperature in season $k"))
-            sum(s.total[sel] .* anom[sel] .* r[sel]) / sum(s.total[sel] .* anom[sel] .^ 2)
-        end
+        X = term_regressors(term, anom[ok, :], s.time[ok])
+        w = s.total[ok]
+        G = X' * (w .* X)
+        empty = findall(iszero, diag(G))
+        isempty(empty) || throw(ArgumentError(term == "season" ?
+                                              "no hours with load and temperature in season $(first(empty))" :
+                                              "a temperature variable is constant over the hours fitted"))
+        coefficients = Symmetric(G) \ (X' * (w .* (s.share .- fitted)[ok]))
         info["temperature_hours"] = count(ok)
     end
-    return ShareModel(cells, levels, year, timezone, holidays, slopes, clim, info)
+    return ShareModel(cells, levels, year, timezone, holidays, term, Float64(cooling_base), coefficients, clim,
+                      info)
 end
 
 """
@@ -151,7 +192,7 @@ end
 
 PJM_East's share at the UTC hours `times`, at the level of `year`. With `calendar_year`, the calendar cells come from
 the same positions in that year (`same_position`, as the series do), and `times` must be one standard year. A model
-with a temperature term needs `zone_temp`, whose ΔT at `times` it uses.
+with a temperature term needs `zone_temp`, whose temperatures at `times` it uses.
 """
 function predict_share(m::ShareModel, times::AbstractVector{DateTime}; zone_temp=nothing, calendar_year=nothing,
                        year::Integer=m.year)
@@ -159,11 +200,11 @@ function predict_share(m::ShareModel, times::AbstractVector{DateTime}; zone_temp
     cal = calendar_year === nothing ? times : same_position(times, calendar_year)
     mo, h, d, _ = share_cells(cal; timezone=m.timezone, holidays=m.holidays)
     share = [m.cells[a, b, c] for (a, b, c) in zip(mo, h, d)] .+ m.levels[year]
-    if !isempty(m.slopes)
+    if m.term != "none"
         zone_temp === nothing && throw(ArgumentError("this share model needs zone temperatures"))
-        anom = dT_anomaly(zone_temp, m.climatology, times)
+        anom = variable_anomaly(zone_temp, m.climatology, m.term, m.cooling_base, times)
         any(isnan, anom) && throw(ArgumentError("missing temperature for some of the requested hours"))
-        share .+= [m.slopes[SEASON_OF_MONTH[month(t)]] for t in times] .* anom
+        share .+= term_regressors(m.term, anom, times) * m.coefficients
     end
     return share
 end
@@ -184,8 +225,10 @@ end
 function save_share(path::AbstractString, m::ShareModel)
     d = Dict("kind" => "pjm_share", "cells" => [[collect(m.cells[a, :, c]) for a in 1:12] for c in 1:3],
              "levels" => Dict(string(k) => v for (k, v) in m.levels), "year" => m.year, "timezone" => m.timezone,
-             "holidays" => m.holidays, "slopes" => m.slopes,
-             "climatology" => [collect(m.climatology[a, :]) for a in 1:12], "info" => m.info,
+             "holidays" => m.holidays, "term" => m.term, "cooling_base" => m.cooling_base,
+             "coefficients" => m.coefficients,
+             "climatology" => [[collect(m.climatology[a, :, v]) for a in 1:12] for v in axes(m.climatology, 3)],
+             "info" => m.info,
              "day_types" => collect(DAY_TYPES), "saved" => string(today()), "julia_version" => string(VERSION))
     mkpath(dirname(abspath(path)))
     open(io -> JSON.json(io, d), path, "w")
@@ -200,8 +243,12 @@ function load_share(path::AbstractString)
     for c in 1:3, a in 1:12
         cells[a, :, c] = Float64.(d["cells"][c][a])
     end
-    clim = permutedims(reduce(hcat, [Float64.(r) for r in d["climatology"]]))
+    clim = zeros(12, 24, length(d["climatology"]))
+    for (v, c) in enumerate(d["climatology"]), a in 1:12
+        clim[a, :, v] = Float64.(c[a])
+    end
     return ShareModel(cells, Dict(parse(Int, String(k)) => Float64(v) for (k, v) in d["levels"]), Int(d["year"]),
-                      d["timezone"], d["holidays"], Float64.(d["slopes"]), clim,
+                      d["timezone"], d["holidays"], d["term"], Float64(d["cooling_base"]),
+                      Float64.(d["coefficients"]), clim,
                       Dict{String, Any}(String(k) => v for (k, v) in d["info"]))
 end

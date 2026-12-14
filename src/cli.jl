@@ -335,8 +335,18 @@ function cli_settings(; testing::Bool=false)
         "--until"
             help = "the first day not used, such as 2026-07-01 (default: use every hour)"
         "--temperature"
-            help = "zone temperatures (T2_zones_historical_1980_2019.parquet); if given, the share also follows " *
-                   "PJM_East's temperature minus PJM_Rest's"
+            help = "zone temperatures (T2_zones_historical_1980_2019.parquet); if given, the share also has a " *
+                   "temperature term (--term)"
+        "--term"
+            default = "season"
+            range_tester = in(("season", "cooling"))
+            help = "the temperature term: season (PJM_East's temperature minus PJM_Rest's, a coefficient for each " *
+                   "season) or cooling (PJM_East's and PJM_Rest's cooling degrees above --cooling-base, with one " *
+                   "coefficient each for the whole year); the default is season"
+        "--cooling-base"
+            arg_type = Float64
+            default = COOLING_BASE
+            help = "base temperature (°C) of the cooling degrees"
         "--year"
             arg_type = Int
             default = maximum(REGIONS["PJM"].years)
@@ -483,11 +493,11 @@ function run_command(args::AbstractVector{<:AbstractString}; testing::Bool=false
         load = read_load(a["load"])
         a["until"] === nothing || (load = load[load.time .< DateTime(Date(a["until"])), :])
         temp = a["temperature"] === nothing ? nothing : read_zone_temperatures(a["temperature"])
-        m = fit_share(load; zone_temp=temp, year=a["year"])
+        m = fit_share(load; zone_temp=temp, term=a["term"], cooling_base=a["cooling-base"], year=a["year"])
         save_share(a["out"], m)
         println("$(a["out"]): $(thousands(m.info["hours"])) hours, $(m.info["first_hour"]) to " *
                 "$(m.info["last_hour"]); PJM_East's share in $(m.year) " *
-                "$(round(100 * m.info["annual_share"][string(m.year)]; digits=2))%")
+                "$(round(100 * m.info["annual_share"][string(m.year)]; digits=2))%; temperature term: $(m.term)")
     elseif cmd == "region-series"
         models = BaselineModel[load_model(p) for p in a["model"]]
         summary = write_region_series(models, read_zone_temperatures(a["temperature"]),
