@@ -529,9 +529,9 @@ python/.venv/bin/python python/scripts/compare_pjm_sources.py data/neighbors/tgw
 
 ### Published networks and series
 
-The networks and load series of 13 December 2026 are files of the GitHub release `data-2026-12-13`, which
-`Artifacts.toml` records with their checksums. `published_path(name)` downloads one on first use and returns its
-folder:
+The trained networks and load series that the ACORN runs of 13 December 2026 used are files of the GitHub release
+`data-2026-12-13`, which `Artifacts.toml` records with their checksums. `published_path(name)` downloads one on
+first use and returns its folder:
 
 ```julia
 using NYLoadModel
@@ -550,12 +550,13 @@ julia --project=. -e 'using NYLoadModel; print(NYLoadModel.published_path("ny_ne
 | `ny_networks` | New York's networks: baseline, ResStock upgrade 1, and ComStock upgrades 1 and 8 |
 | `neighbor_networks` | the networks of ISO-NE, PJM (trained on FERC Form 714) and IESO |
 | `ny_load_historical` | New York's baseline, residential and commercial series at full adoption, for TGW's historical weather years 1982-2019 |
-| `neighbor_load_<experiment>` | the neighbors' series for one TGW experiment: `historical` (1982-2019) or one of the eight futures (2021-2059 or 2061-2099), for example `neighbor_load_rcp85hotter_2060_2099` |
+| `neighbor_load_<experiment>` | the neighbors' series for one TGW experiment: `historical` (1982-2019) or one of the eight futures (weather years 2021-2059 in the `_2020_2059` experiments and 2061-2099 in the `_2060_2099` experiments), for example `neighbor_load_rcp85hotter_2060_2099` |
 
 Each folder's NOTICE.md gives the sources of its files and their terms, and the commit and settings that produced
 them. Release `data-2026-12-13` has no New York series for the future experiments, because their zone temperatures had
-not been extracted. The networks trained on load from PJM's Data Miner are not published, because PJM's terms forbid
-redistributing anything derived from it.
+not been extracted. The networks trained on load from PJM's Data Miner are not published, because PJM's terms
+prohibit redistributing data derived from Data Miner 2 without a PJM redistribution license
+(https://apiportal.pjm.com/content/html_widgets/dhb6u.html).
 
 To publish a new set, put each artifact's files and a NOTICE.md in a folder and run
 
