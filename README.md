@@ -527,6 +527,42 @@ python/.venv/bin/python python/scripts/compare_pjm_sources.py data/neighbors/tgw
     data/pjm/load_2002_2019.parquet data/ferc714/pjm_2006_2019.parquet data/pjm/compare
 ```
 
+### Published networks and series
+
+The networks and load series of 13 December 2026 are files of the GitHub release `data-2026-12-13`, which
+`Artifacts.toml` records with their checksums. `published_path(name)` downloads one on first use and returns its
+folder:
+
+```julia
+using NYLoadModel
+dir = NYLoadModel.published_path("ny_networks")
+model = NYLoadModel.load_model(joinpath(dir, "baseline.network.json"))
+```
+
+For a command's options, `julia --project=. -e 'using NYLoadModel; print(NYLoadModel.published_path("ny_networks"))'`
+prints the folder.
+
+| Name | Contents |
+|---|---|
+| `ny_networks` | New York's networks: baseline, ResStock upgrade 1, and ComStock upgrades 1 and 8 |
+| `neighbor_networks` | the networks of ISO-NE, PJM (trained on FERC Form 714) and IESO |
+| `ny_load_historical` | New York's baseline, residential and commercial series at full adoption, for TGW's historical weather years 1982-2019 |
+| `neighbor_load_<experiment>` | the neighbors' series for one TGW experiment: `historical` (1982-2019) or one of the eight futures (2021-2059 or 2061-2099), for example `neighbor_load_rcp85hotter_2060_2099` |
+
+Each folder's NOTICE.md gives the sources of its files and their terms, and the commit and settings that produced
+them. New York's series for the future experiments are not published yet. PJM's network is trained on FERC Form 714;
+the networks trained on PJM's Data Miner are not published.
+
+To publish a new set, put each artifact's files and a NOTICE.md in a folder and run
+
+```
+julia --project=. scripts/publish_artifacts.jl <release tag> <tarball dir> <name>=<folder> [<name>=<folder> ...]
+```
+
+It writes `<name>.tar.gz` for each folder and points `<name>` in `Artifacts.toml` at the release `<release tag>`.
+Create that release, upload the tarballs, and commit `Artifacts.toml` with a new package version, so that each version
+of NYLoadModel loads one set.
+
 ## Contribution Guidelines
 
 Please report bugs and ask questions in the repository's
@@ -558,6 +594,7 @@ and `julia --project=. -m NYLoadModel <command> --help` lists each command's opt
 | `sienna` | writers for ACORN's series and configs |
 | `build` | weather years in, ACORN files out |
 | `regions` | the neighboring regions' networks (ISO-NE, IESO and PJM) and their load series |
+| `published` | the networks and load series published with the GitHub releases (`Artifacts.toml`) |
 | `cli` | the command line, `julia --project=. -m NYLoadModel` |
 
 `docs/design.md` records the decisions behind the model, its tests against observed load, and the open items.

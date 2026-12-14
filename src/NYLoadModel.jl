@@ -10,6 +10,8 @@ package reads.
 module NYLoadModel
 
 using ArgParse
+using Artifacts
+using LazyArtifacts
 using CSV
 using DataFrames
 using Dates
@@ -48,6 +50,7 @@ include("sienna.jl")
 include("build.jl")
 include("training.jl")
 include("regions.jl")
+include("published.jl")
 include("cli.jl")
 
 end
