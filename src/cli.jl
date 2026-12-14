@@ -102,7 +102,8 @@ function cli_settings(; testing::Bool=false)
             action = :command
         "levels"
             help = "ACORN's load_scaling levels (base, res, com, ev): from a target load series (--target), or " *
-                   "for each component relative to EFS or as a percentage of full adoption"
+                   "for each component relative to EFS or as a percentage (of full adoption for res and com, of " *
+                   "the EV series' fleet for ev)"
             action = :command
         "ev-profiles"
             help = "the hourly EV charging profile (kW by hour, day type and temperature) from EVI-Pro Lite's " *
@@ -274,7 +275,8 @@ function cli_settings(; testing::Bool=false)
         "--resstock-model"
         "--comstock-model"
         "--ev-series"
-            help = "hourly EV load at full adoption, a CSV file with zone columns (ACORN's load_ev_<year>.csv)"
+            help = "hourly EV load at a level of 1, for the fleet the series was built for: a CSV file with " *
+                   "zone columns (ACORN's load_ev_<year>.csv)"
         "--out"
             required = true
             help = "levels as a JSON object with keys base, res, com and ev"
