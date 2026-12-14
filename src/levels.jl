@@ -58,14 +58,20 @@ struct RelativeToEFS
     factor::Float64
 end
 
-"""A level equal to a fraction of full adoption (between 0 and 1)."""
+"""A level given directly: for res and com, a fraction of full adoption (between 0 and 1); for ev, a multiple of the
+fleet the EV series is for (0 or more)."""
 struct Adoption
     fraction::Float64
     function Adoption(fraction::Real)
-        0 <= fraction <= 1 || throw(ArgumentError("an adoption fraction must be between 0 and 1, not $fraction"))
+        fraction >= 0 || throw(ArgumentError("an adoption level must be 0 or more, not $fraction"))
         return new(Float64(fraction))
     end
 end
+
+"""The electrification components whose level is a share of full adoption, at most 1: all of a building stock's heat
+pumps at 1. The ev level has no upper limit: it is a multiple of the fleet the EV series is for, so a level above 1
+stands for a larger fleet."""
+const CAPPED = ("res", "com")
 
 """
     full_adoption_series(temp, weather_year; baseline=nothing, resstock=nothing, comstock=nothing, ev=nothing,
@@ -98,12 +104,12 @@ function need(full, keys...)
     isempty(missing_) || throw(ArgumentError("no full-adoption series for $(join(missing_, ", "))"))
 end
 
-"""The level that takes `twh` from a component with `full_twh` at full adoption, at most 1, and the energy above
-full adoption, which goes to the baseline."""
-function capped_level(twh, full_twh)
+"""The level that takes `twh` from a component with `full_twh` at a level of 1, and the energy above full adoption,
+which goes to the baseline. With `cap` (the default), the level is at most 1; without it, the excess is always 0."""
+function capped_level(twh, full_twh; cap::Bool=true)
     full_twh > 0 || throw(ArgumentError("full-adoption energy is not positive"))
     level = max(twh, 0.0) / full_twh
-    return level <= 1 ? (level, 0.0) : (1.0, twh - full_twh)
+    return !cap || level <= 1 ? (level, 0.0) : (1.0, twh - full_twh)
 end
 
 """
@@ -113,8 +119,8 @@ Levels that make ACORN's New York load add up to the annual energy of `target`, 
 weather year as `full` (from `full_adoption_series`, with all four components). `growth` is `efs_growth` for the EFS
 scenario and model year behind the target. EFS's New York load is rescaled so that its model-year total equals the
 target's energy (the factor `scale`). Each electrification component's level is then the rescaled EFS increase in its
-end uses divided by its full-adoption energy, at most 1; energy above full adoption goes to the baseline, whose level
-makes the total equal the target.
+end uses divided by its energy at a level of 1. The res and com levels are at most 1 (`CAPPED`), and energy above full
+adoption goes to the baseline, whose level makes the total equal the target; the ev level can exceed 1.
 
 Returns `levels` (a Dict keyed by `LEVEL_KEYS`) and `table`: each component's level, energy (TWh) and peak (MW), the
 EFS increase it stands for, and the total against the target.
@@ -125,7 +131,7 @@ function target_levels(target::AbstractVector, full::AbstractDict, growth)
     scale = target_twh / growth.total
     levels, excess = Dict{String, Float64}(), 0.0
     for c in ("res", "com", "ev")
-        levels[c], extra = capped_level(scale * growth.increase[c], annual_twh(full[c]))
+        levels[c], extra = capped_level(scale * growth.increase[c], annual_twh(full[c]); cap=c in CAPPED)
         excess += extra
     end
     rest = target_twh - sum(levels[c] * annual_twh(full[c]) for c in ("res", "com", "ev"))
@@ -138,16 +144,17 @@ end
 """
     scenario_levels(; res, com, ev, base=nothing, full=nothing, growth=nothing, scale=nothing)
 
-Levels set component by component: each of `res`, `com` and `ev` is an `Adoption` (a fraction of full adoption) or a
-`RelativeToEFS` (a multiple of what EFS adds). `base` is a number, or `nothing` for EFS's growth in every other end
-use, which needs `growth`; with no `growth`, `nothing` means 1.
+Levels set component by component: each of `res`, `com` and `ev` is an `Adoption` (a fraction of full adoption, or
+for ev a multiple of the EV series' fleet) or a `RelativeToEFS` (a multiple of what EFS adds). `base` is a number, or
+`nothing` for EFS's growth in every other end use, which needs `growth`; with no `growth`, `nothing` means 1.
 
 EFS is in 2012 weather and its New York totals are below NYISO's measured load, so EFS's energy is rescaled by
 `scale`: by default the baseline's energy in 2012 weather divided by EFS's 2018 total, which applies EFS's growth from
 2018 in proportion to the baseline. A `RelativeToEFS` level is `factor` times the rescaled increase divided by the
-component's full-adoption energy, at most 1, with the energy above full adoption going to the baseline. The baseline's
-EFS level is the rescaled EFS total of the model year, less its three electrification increases, divided by the
-baseline's energy. `full` (from `full_adoption_series`, in 2012 weather) is needed for any EFS-based level.
+component's energy at a level of 1. For res and com it is at most 1, with the energy above full adoption going to the
+baseline. The baseline's EFS level is the rescaled EFS total of the model year, less its three electrification
+increases, divided by the baseline's energy. `full` (from `full_adoption_series`, in 2012 weather) is needed for any
+EFS-based level.
 
 Returns `levels` and, when `full` is given, `table` as in `target_levels`.
 """
@@ -163,9 +170,12 @@ function scenario_levels(; res, com, ev, base=nothing, full=nothing, growth=noth
     levels, excess = Dict{String, Float64}(), 0.0
     for (c, s) in specs
         if s isa Adoption
+            c in CAPPED && s.fraction > 1 &&
+                throw(ArgumentError("$c: an adoption fraction must be at most 1, not $(s.fraction)"))
             levels[c] = s.fraction
         elseif s isa RelativeToEFS
-            levels[c], extra = capped_level(s.factor * scale * growth.increase[c], annual_twh(full[c]))
+            levels[c], extra = capped_level(s.factor * scale * growth.increase[c], annual_twh(full[c]);
+                                            cap=c in CAPPED)
             excess += extra
         else
             throw(ArgumentError("$c: give an Adoption or a RelativeToEFS, not $(repr(s))"))

@@ -260,7 +260,8 @@ function cli_settings(; testing::Bool=false)
         "--com"
             help = "commercial level, as --res"
         "--ev"
-            help = "EV level, as --res"
+            help = "EV level, as --res, except that a percentage is of the fleet the EV series is for and can " *
+                   "exceed 100% (240% for 2.4 times that fleet)"
         "--base"
             help = "baseline level: a number, or efs (EFS's growth in every other end use; the default when " *
                    "--efs is given, otherwise 1)"
