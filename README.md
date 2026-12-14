@@ -539,8 +539,11 @@ dir = NYLoadModel.published_path("ny_networks")
 model = NYLoadModel.load_model(joinpath(dir, "baseline.network.json"))
 ```
 
-For a command's options, `julia --project=. -e 'using NYLoadModel; print(NYLoadModel.published_path("ny_networks"))'`
-prints the folder.
+To pass the folder to a command's option, print it:
+
+```
+julia --project=. -e 'using NYLoadModel; print(NYLoadModel.published_path("ny_networks"))'
+```
 
 | Name | Contents |
 |---|---|
@@ -550,8 +553,9 @@ prints the folder.
 | `neighbor_load_<experiment>` | the neighbors' series for one TGW experiment: `historical` (1982-2019) or one of the eight futures (2021-2059 or 2061-2099), for example `neighbor_load_rcp85hotter_2060_2099` |
 
 Each folder's NOTICE.md gives the sources of its files and their terms, and the commit and settings that produced
-them. New York's series for the future experiments are not published yet. PJM's network is trained on FERC Form 714;
-the networks trained on PJM's Data Miner are not published.
+them. Release `data-2026-12-13` has no New York series for the future experiments, because their zone temperatures had
+not been extracted. The networks trained on load from PJM's Data Miner are not published, because PJM's terms forbid
+redistributing anything derived from it.
 
 To publish a new set, put each artifact's files and a NOTICE.md in a folder and run
 
