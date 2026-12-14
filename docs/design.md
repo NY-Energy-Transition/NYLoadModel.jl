@@ -557,13 +557,14 @@ the hour is warmer than the day before it (2,774 MW at 17:00 EST, against 2,749 
 
 At an ev level of 1, the default series is for 3,000,000 vehicles: over 1982-2019 it has 10.89-11.14 TWh a year (3,680
 kWh per vehicle on average), a mean load of 1,260 MW and annual peaks of 3,277-3,509 MW. The ev level is a multiple of
-the series' fleet and has no upper limit, so a level above 1 stands for a larger fleet (Vivek, 2026-12-14). The res and
-com levels are shares of full adoption and at most 1 (README, "Purpose"). In the ACORN study of ny-energy-transition
-(GenX's Current Policy demand plus distributed PV, with EFS's High electrification, Moderate technology scenario in
-2040), EFS's light-duty vehicles add 26.2 TWh in 2012 weather. The 2012 series has 10.9 TWh, so the ev level from EFS is
-about 2.4, the energy of about 7.2 million vehicles at 25 miles a day. Capping the ev level at 1 would move the other
-15.3 TWh to the baseline, with the baseline's hourly shape (a baseline level of 1.205), and lower New York's 2012
-coincident peak by 2.4 GW (44,507 against 46,878 MW).
+the series' fleet, so a level above 1 stands for a larger fleet; it has no upper limit (Vivek, 2026-12-14). The res and
+com levels are shares of full adoption and at most 1 (README, "Purpose"). In the ACORN study of ny-energy-transition,
+the target is the New York demand of GenX's Current Policy case, and the split is EFS's High electrification, Moderate
+technology scenario in 2040. EFS's light-duty vehicles add 25.0 TWh in 2012 weather, or 24.3 TWh once EFS is rescaled to
+the target's energy (a factor of 0.974). The 2012 series has 10.9 TWh, so the ev level from EFS is about 2.2, the energy
+of about 6.7 million vehicles at 25 miles a day on average. Capping the ev level at 1 would move the other 13.4 TWh to
+the baseline, with the baseline's hourly shape (a baseline level of 1.111), and lower New York's coincident peak in 2012
+weather by 2.1 GW (41,691 against 43,768 MW).
 
 ## Open items
 

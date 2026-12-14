@@ -47,8 +47,8 @@ end
 #   annual energy equal the target's, with the electrification split by end use as in an EFS scenario.
 # - `scenario_levels` with `RelativeToEFS`: a multiple of what an EFS scenario adds by a model year.
 # - `scenario_levels` with `Adoption`: a level given directly.
-# The keys are ACORN's: base (the baseline network at its level of 1), res, com and ev. res and com are at full adoption
-# at a level of 1; ev is at the fleet its series is for.
+# The keys are ACORN's: base (the baseline network at its level of 1), res, com and ev. At a level of 1, res and com
+# are at full adoption and ev is the fleet that its series was built for.
 
 const LEVEL_KEYS = ("base", "res", "com", "ev")
 
@@ -69,7 +69,7 @@ struct Adoption
 end
 
 """The electrification components whose level is a share of full adoption, and so at most 1 (at 1, every building
-takes the upgrade). The ev level, a multiple of the fleet the EV series is for, has no upper limit."""
+that can take the upgrade has it). The ev level, a multiple of the fleet the EV series is for, has no upper limit."""
 const CAPPED = ("res", "com")
 
 """
@@ -103,9 +103,9 @@ function need(full, keys...)
     isempty(missing_) || throw(ArgumentError("no full-adoption series for $(join(missing_, ", "))"))
 end
 
-"""The level at which a component whose energy at a level of 1 is `full_twh` has `twh`, and the energy above
-`full_twh`, which goes to the baseline. With `cap=true` (the default) the level is at most 1; with `cap=false` it has no
-upper limit and the excess is 0."""
+"""The level at which a component has energy `twh`, given its energy `full_twh` at a level of 1, and the energy
+above `full_twh`, which goes to the baseline. With `cap=true` (the default) the level is at most 1; with `cap=false` it
+has no upper limit and the excess is 0."""
 function capped_level(twh, full_twh; cap::Bool=true)
     full_twh > 0 || throw(ArgumentError("full-adoption energy is not positive"))
     level = max(twh, 0.0) / full_twh
@@ -186,7 +186,7 @@ function scenario_levels(; res, com, ev, base=nothing, full=nothing, growth=noth
     for (c, s) in specs
         if s isa Adoption
             c in CAPPED && s.fraction > 1 &&
-                throw(ArgumentError("$c: a level given directly must be at most 1, not $(s.fraction)"))
+                throw(ArgumentError("$c: a level given directly must be at most 1 (100%), not $(s.fraction)"))
             levels[c] = s.fraction
         elseif s isa RelativeToEFS
             levels[c], extra = capped_level(s.factor * scale * growth.increase[c], annual_twh(full[c]);
