@@ -29,6 +29,15 @@ function read_levels(value::AbstractString)
     return Dict(zip(t.zone, Float64.(t.level)))
 end
 
+"""The EV fleet from a number (vehicles in all, split over zones as in the packaged fleet, `ev_fleet`) or a CSV file
+with columns zone and vehicles."""
+function read_fleet(value::AbstractString)
+    x = tryparse(Float64, value)
+    x === nothing || return scale_fleet(ev_fleet(), x)
+    t = CSV.read(value, DataFrame; types=Dict(:zone => String))
+    return Dict(zip(t.zone, Float64.(t.vehicles)))
+end
+
 """
     parse_level_spec(s)
 
@@ -94,6 +103,10 @@ function cli_settings(; testing::Bool=false)
         "levels"
             help = "ACORN's load_scaling levels (base, res, com, ev): from a target load series (--target), or " *
                    "for each component relative to EFS or as a percentage of full adoption"
+            action = :command
+        "ev-profiles"
+            help = "the hourly EV charging profile (kW by hour, day type and temperature) from EVI-Pro Lite's " *
+                   "15-minute files, as in src/data/ev_profiles.csv"
             action = :command
         "build"
             help = "write sienna_ny load series and configs for weather years"
@@ -265,6 +278,22 @@ function cli_settings(; testing::Bool=false)
             required = true
             help = "levels as a JSON object with keys base, res, com and ev"
     end
+    @add_arg_table! s["ev-profiles"] begin
+        "--dir"
+            required = true
+            help = "folder of EVI-Pro Lite profiles, <fleet size>_<mean daily miles>_<temperature>_.csv"
+        "--fleet-size"
+            arg_type = Int
+            default = EV_PROFILE_FLEET
+            help = "the fleet size in the file names; the table is written per 100,000 vehicles"
+        "--mean-dvmt"
+            arg_type = Int
+            default = EV_PROFILE_DVMT
+            help = "mean daily vehicle miles traveled"
+        "--out"
+            required = true
+            help = "hourly profile (kW per 100,000 vehicles), .csv"
+    end
     @add_arg_table! s["build"] begin
         "--temperature"
             required = true
@@ -287,6 +316,26 @@ function cli_settings(; testing::Bool=false)
             help = "a number, or a CSV file with columns zone and level"
         "--comstock-level"
             default = "0"
+        "--ev"
+            action = :store_true
+            help = "also write the EV series, load_ev_<year>.csv (EVI-Pro Lite's charging curves, src/ev.jl)"
+        "--ev-profiles"
+            help = "with --ev: an hourly profile in kW per 100,000 vehicles (from ev-profiles), in place of the " *
+                   "packaged src/data/ev_profiles.csv"
+        "--ev-fleet"
+            help = "with --ev: vehicles in all, split over zones as in src/data/ev_fleet.csv, or a CSV file with " *
+                   "columns zone and vehicles (default: the packaged fleet, 3,000,000 vehicles)"
+        "--ev-basis"
+            default = "trailing24"
+            range_tester = in(string.(EV_BASES))
+            help = "with --ev: the temperature of each hour's charging curve: the mean of the hour and the 23 " *
+                   "before it (trailing24), the hour's own (hourly, as in acorn-julia's notebook), or the mean of " *
+                   "its local standard-time day (local_day)"
+        "--ev-extrapolation"
+            default = "linear"
+            range_tester = in(string.(EV_EXTRAPOLATIONS))
+            help = "with --ev: beyond -20 and 40 °C, extend the curves linearly (linear) or hold their end values " *
+                   "(clamp)"
         "--calendar-year"
             default = string(SIENNA_YEAR)
             help = "year whose days of week and holidays are used; 'own' for each weather year's own"
@@ -418,7 +467,20 @@ function run_command(args::AbstractVector{<:AbstractString}; testing::Bool=false
         println("wrote $path")
     elseif cmd == "levels"
         run_levels(a)
+    elseif cmd == "ev-profiles"
+        t = read_ev_profiles(a["dir"]; fleet_size=a["fleet-size"], mean_dvmt=a["mean-dvmt"])
+        t.load_kw .*= EV_PROFILE_FLEET / a["fleet-size"]          # kW per 100,000 vehicles, as ev_curves reads it
+        write_ev_profiles(a["out"], t)
+        println("wrote $(a["out"]): $(nrow(t)) rows")
     elseif cmd == "build"
+        !a["ev"] && (a["ev-profiles"] !== nothing || a["ev-fleet"] !== nothing) &&
+            throw(ArgumentError("--ev-profiles and --ev-fleet apply only with --ev"))
+        !a["ev"] && (a["ev-basis"] != "trailing24" || a["ev-extrapolation"] != "linear") &&
+            throw(ArgumentError("--ev-basis and --ev-extrapolation apply only with --ev"))
+        ev = !a["ev"] ? nothing :
+             EVModel(a["ev-profiles"] === nothing ? ev_curves() : ev_curves(CSV.read(a["ev-profiles"], DataFrame)),
+                     a["ev-fleet"] === nothing ? ev_fleet() : read_fleet(a["ev-fleet"]);
+                     basis=Symbol(a["ev-basis"]), extrapolation=Symbol(a["ev-extrapolation"]))
         sectors, sector_levels = Dict{String, SectorModel}(), Dict{String, Any}()
         for name in ("resstock", "comstock")
             path = a["$name-model"]
@@ -429,7 +491,7 @@ function run_command(args::AbstractVector{<:AbstractString}; testing::Bool=false
         end
         summary = build(a["temperature"], a["years"] == "all" ? nothing : years_arg(a["years"]), a["series-dir"]; config_dir=a["config-dir"],
                         baseline=a["baseline-model"] === nothing ? nothing : load_model(a["baseline-model"]),
-                        sectors, sector_levels,
+                        sectors, sector_levels, ev,
                         calendar_year=a["calendar-year"] == "own" ? nothing : parse(Int, a["calendar-year"]),
                         baseline_year=a["baseline-year"])
         stats = combine(groupby(summary, "component"; sort=false), nrow => "years",

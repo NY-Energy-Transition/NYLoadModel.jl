@@ -1,0 +1,321 @@
+# EV charging load: NREL's EVI-Pro Lite charging profiles as a function of temperature, scaled to each zone's fleet.
+#
+# A port of acorn-julia's EV model, notebook 04_EV_v2.ipynb, which corrected two errors of 04_EV.ipynb (the notebook
+# calls them bugs): summing each hour's four 15-minute steps, and holding the load constant beyond -20 and 40 °C.
+# In outline:
+# - EVI-Pro Lite's daily-load-profile output for a fleet of 100,000 vehicles that drive 25 miles a day on average, at
+#   -20, -10, 0, 10, 20, 30 and 40 °C: one weekday and one weekend day in 15-minute steps, by charging type (home
+#   L1 and L2, work L1 and L2, public L2 and public DC fast). Each step's value is the mean load over the 15 minutes
+#   starting at its time.
+# - The hourly profile sums the six charging types at each step and averages the four steps of each hour.
+# - One curve for each hour and day type (weekday, weekend), 48 in all: a natural cubic spline through the seven
+#   temperatures, extended linearly below -20 °C and above 40 °C with the slope of the line through the two end
+#   points on that side.
+# - A zone's load in an hour is its curve at the zone's temperature, in kW per 100,000 vehicles, times the zone's
+#   fleet over 100,000, in MW.
+#
+# EVI-Pro Lite's `temp_c` is "Degrees in Celsius for the day on which load profile shape is desired" (its API
+# specification), so each profile is a whole day's shape at one daily temperature. The temperature at which each
+# hour's curve is evaluated (`basis`) is one of:
+# - `:trailing24` (the default): the mean of the hour and the 23 before it, a day's temperature that changes smoothly
+#   from hour to hour. Overnight charging is assumed to replace the energy used in the previous day's driving, so the
+#   day that sets an hour's charging is the 24 hours ending at it. Where the record has fewer than 23 earlier hours
+#   (its first day), the mean is over the hours it has;
+# - `:hourly`: the hour's own temperature, as in the notebook. The coldest overnight hours then fall below -20 °C,
+#   where the curves are extrapolated;
+# - `:local_day`: the mean of the local standard-time day that holds the hour, the same for all 24 hours. The load
+#   then steps at local midnight when the day's mean temperature changes from one day to the next.
+# Beyond -20 and 40 °C the curves are extended linearly (`extrapolation=:linear`, the default) or held at the end
+# values (`extrapolation=:clamp`, as 04_EV did).
+#
+# EVI-Pro Lite's profiles are in local clock time. The curves are evaluated at New York standard time (UTC-5) hours
+# and days of week, taken from ACORN's 2019 calendar by default, as the other components take day of week; the
+# notebook took them from the UTC timestamps. Holidays count as the weekdays they fall on, as in the notebook.
+#
+# The packaged table `src/data/ev_profiles.csv` is the hourly profile from the 100,000-vehicle, 25-mile files, and
+# `src/data/ev_fleet.csv` the zonal fleet of acorn-julia's model (`src/data/PROVENANCE.md` gives both sources).
+
+const EV_TEMPERATURES = [-20.0, -10.0, 0.0, 10.0, 20.0, 30.0, 40.0]
+const EV_PROFILE_FLEET = 100_000
+const EV_PROFILE_DVMT = 25
+const EV_DAY_TYPES = ("weekday", "weekend")
+const EV_LOCAL_OFFSET = Hour(-5)     # New York standard time, at which the profiles' local hours are taken
+const EV_PROFILE_COLUMNS = ["datetime", "load_kW", "load_type", "is_week_day", "fleet_size", "mean_dvmt", "temp_c"]
+
+"""The name of EVI-Pro Lite's profile file for a fleet, mean daily miles and temperature, as acorn-julia saved them:
+`<fleet_size>_<mean_dvmt>_<temp_c>_.csv`."""
+ev_profile_name(fleet_size, mean_dvmt, temp_c) = "$(fleet_size)_$(mean_dvmt)_$(round(Int, temp_c))_.csv"
+
+"""
+    read_ev_profiles(dir; fleet_size=100_000, mean_dvmt=25, temperatures=EV_TEMPERATURES)
+
+The hourly charging profile from EVI-Pro Lite's files in `dir` (`ev_profile_name`): a table with columns `hour`
+(0-23, local time), `day_type` ("weekday" or "weekend"), `temp_c` and `load_kw` (kW for the whole fleet). Each hour's
+load is the sum over charging types at each 15-minute step, averaged over the hour's four steps. Each file must have
+the fleet, miles and temperature of its name, and every charging type must have the same 96 steps of one day for
+both day types.
+"""
+function read_ev_profiles(dir::AbstractString; fleet_size::Integer=EV_PROFILE_FLEET,
+                          mean_dvmt::Integer=EV_PROFILE_DVMT, temperatures=EV_TEMPERATURES)
+    out = DataFrame(hour=Int[], day_type=String[], temp_c=Float64[], load_kw=Float64[])
+    for T in temperatures
+        path = joinpath(dir, ev_profile_name(fleet_size, mean_dvmt, T))
+        isfile(path) || throw(ArgumentError("no EVI-Pro Lite profile $path"))
+        df = CSV.read(path, DataFrame; types=Dict(:datetime => String, :load_type => String))
+        missing_cols = setdiff(EV_PROFILE_COLUMNS, names(df))
+        isempty(missing_cols) || throw(ArgumentError("$path: no column $(join(missing_cols, ", "))"))
+        (all(==(fleet_size), df.fleet_size) && all(==(mean_dvmt), df.mean_dvmt) && all(==(T), df.temp_c)) ||
+            throw(ArgumentError("$path: fleet_size, mean_dvmt or temp_c differs from the file name"))
+        any(ismissing, df.load_kW) && throw(ArgumentError("$path: missing loads"))
+        stamps = DateTime.(df.datetime, dateformat"yyyy-mm-dd HH:MM:SS")
+        length(unique(Date.(stamps))) == 1 || throw(ArgumentError("$path: the steps span more than one day"))
+        df.step = hour.(stamps) .* 4 .+ minute.(stamps) .÷ 15
+        all(m -> m % 15 == 0, minute.(stamps)) || throw(ArgumentError("$path: steps are not 15 minutes apart"))
+        types = sort(unique(df.load_type))
+        for g in groupby(df, ["is_week_day", "load_type"])
+            sort(g.step) == 0:95 || throw(ArgumentError("$path: $(g.load_type[1]) does not have the 96 steps of a day"))
+        end
+        sort(unique(df.is_week_day)) == [false, true] || throw(ArgumentError("$path: not one weekday and one weekend"))
+        steps = combine(groupby(df, ["is_week_day", "step"]), "load_kW" => sum => "kw", nrow => "n")
+        all(==(length(types)), steps.n) || throw(ArgumentError("$path: charging types differ between steps"))
+        steps.hour = steps.step .÷ 4
+        hourly = combine(groupby(steps, ["is_week_day", "hour"]), "kw" => mean => "kw")
+        for r in eachrow(hourly)
+            push!(out, (r.hour, r.is_week_day ? "weekday" : "weekend", Float64(T), r.kw))
+        end
+    end
+    return sort!(out, ["day_type", "hour", "temp_c"])
+end
+
+"""The packaged hourly profile, `src/data/ev_profiles.csv` (kW per 100,000 vehicles, 25 miles a day)."""
+ev_profiles() = CSV.read(joinpath(DATA_DIR, "ev_profiles.csv"), DataFrame; types=Dict(:day_type => String))
+
+"""
+    write_ev_profiles(path, table)
+
+Write an hourly profile (`read_ev_profiles`) as CSV, with loads rounded to 1e-6 kW. Returns the path.
+"""
+function write_ev_profiles(path::AbstractString, table::AbstractDataFrame)
+    out = select(table, "hour", "day_type", "temp_c" => ByRow(t -> round(Int, t)) => "temp_c",
+                 "load_kw" => ByRow(x -> round(x; digits=6)) => "load_kw")
+    mkpath(dirname(abspath(path)))
+    CSV.write(path, out)
+    return path
+end
+
+"""The packaged zonal fleet, `src/data/ev_fleet.csv`, as a Dict from zone to vehicles."""
+function ev_fleet()
+    t = CSV.read(joinpath(DATA_DIR, "ev_fleet.csv"), DataFrame; types=Dict(:zone => String))
+    return Dict(zip(t.zone, Float64.(t.vehicles)))
+end
+
+"""
+    scale_fleet(fleet, vehicles)
+
+`fleet` (a Dict from zone to vehicles) rescaled to `vehicles` in all, keeping each zone's share.
+"""
+function scale_fleet(fleet::AbstractDict, vehicles::Real)
+    total = sum(values(fleet))
+    total > 0 || throw(ArgumentError("the fleet has no vehicles"))
+    return Dict(z => v * vehicles / total for (z, v) in fleet)
+end
+
+"""
+    natural_spline(x, y)
+
+The second derivatives at the knots `x` (increasing) of the natural cubic spline through `y`: zero at both ends,
+and the spline's first and second derivatives continuous at the inner knots.
+"""
+function natural_spline(x::AbstractVector{<:Real}, y::AbstractVector{<:Real})
+    n = length(x)
+    (n == length(y) && n >= 3) || throw(ArgumentError("a natural spline needs as many values as knots, and three"))
+    all(>(0), diff(x)) || throw(ArgumentError("the knots must increase"))
+    h = diff(Float64.(x))
+    d = [2 * (h[i - 1] + h[i]) for i in 2:(n - 1)]
+    rhs = [6 * ((y[i + 1] - y[i]) / h[i] - (y[i] - y[i - 1]) / h[i - 1]) for i in 2:(n - 1)]
+    inner = n == 3 ? rhs ./ d : SymTridiagonal(d, h[2:(n - 2)]) \ rhs
+    return [0.0; inner; 0.0]
+end
+
+"""The value at `t` of the cubic spline with knots `x`, values `y` and second derivatives `m` (`natural_spline`),
+for `x[1] <= t <= x[end]`."""
+function spline_value(x, y, m, t)
+    i = clamp(searchsortedlast(x, t), 1, length(x) - 1)
+    h = x[i + 1] - x[i]
+    a, b = x[i + 1] - t, t - x[i]
+    return (m[i] * a^3 + m[i + 1] * b^3) / (6h) + (y[i] / h - m[i] * h / 6) * a + (y[i + 1] / h - m[i + 1] * h / 6) * b
+end
+
+"""
+    EVCurves
+
+One charging curve for each hour (0-23, local time) and day type: kW per 100,000 vehicles as a function of
+temperature (°C). `ev_curves` builds them from an hourly profile; `ev_curve` evaluates one.
+"""
+struct EVCurves
+    temperatures::Vector{Float64}
+    load::Array{Float64, 3}          # temperature x hour x day type (weekday, weekend), kW per 100,000 vehicles
+    second::Array{Float64, 3}        # the splines' second derivatives at the temperatures
+end
+
+"""
+    ev_curves(table=ev_profiles(); fleet_size=100_000)
+
+The 48 curves from an hourly profile with columns `hour`, `day_type`, `temp_c` and `load_kw` (`read_ev_profiles`, or
+the packaged table), for a profile of `fleet_size` vehicles. Every hour and day type needs the same temperatures.
+"""
+function ev_curves(table::AbstractDataFrame=ev_profiles(); fleet_size::Real=EV_PROFILE_FLEET)
+    temps = sort(unique(Float64.(table.temp_c)))
+    length(temps) >= 3 || throw(ArgumentError("the profile needs at least three temperatures"))
+    load = fill(NaN, length(temps), 24, 2)
+    for r in eachrow(table)
+        k = findfirst(==(r.day_type), EV_DAY_TYPES)
+        k === nothing && throw(ArgumentError("unknown day type $(repr(r.day_type))"))
+        0 <= r.hour <= 23 || throw(ArgumentError("hour $(r.hour) is not in 0-23"))
+        load[searchsortedfirst(temps, r.temp_c), r.hour + 1, k] = r.load_kw * EV_PROFILE_FLEET / fleet_size
+    end
+    any(isnan, load) && throw(ArgumentError("the profile lacks some hour, day type and temperature"))
+    nrow(table) == length(load) || throw(ArgumentError("the profile repeats an hour, day type and temperature"))
+    second = similar(load)
+    for h in 1:24, k in 1:2
+        second[:, h, k] = natural_spline(temps, view(load, :, h, k))
+    end
+    return EVCurves(temps, load, second)
+end
+
+const EV_BASES = (:trailing24, :hourly, :local_day)
+const EV_EXTRAPOLATIONS = (:linear, :clamp)
+
+"""
+    ev_curve(c, hour, weekday, temp; extrapolation=:linear)
+
+kW per 100,000 vehicles at local hour `hour` (0-23) on a weekday (`weekday` true) or weekend day, at temperature
+`temp` (°C): the spline between the first and last temperatures. Outside them, with `extrapolation=:linear`, the line
+through the two end points on that side; with `:clamp`, the value at the nearer end.
+"""
+function ev_curve(c::EVCurves, hour::Integer, weekday::Bool, temp::Real; extrapolation::Symbol=:linear)
+    extrapolation in EV_EXTRAPOLATIONS || throw(ArgumentError("extrapolation is :linear or :clamp"))
+    x, k = c.temperatures, weekday ? 1 : 2
+    y = view(c.load, :, hour + 1, k)
+    extrapolation == :clamp && (temp = clamp(temp, x[1], x[end]))
+    if temp < x[1]
+        return y[1] + (y[2] - y[1]) / (x[2] - x[1]) * (temp - x[1])
+    elseif temp > x[end]
+        return y[end] + (y[end] - y[end - 1]) / (x[end] - x[end - 1]) * (temp - x[end])
+    end
+    return spline_value(x, y, view(c.second, :, hour + 1, k), temp)
+end
+
+"""
+    EVModel(curves=ev_curves(), fleet=ev_fleet(); basis=:trailing24, extrapolation=:linear)
+
+The EV component for `build`: the charging curves, the vehicles in each zone (a Dict from zone to vehicles), the
+temperature at which each hour's curve is evaluated (`:trailing24`, the mean of the hour and the 23 before it;
+`:hourly`, the hour's own; or `:local_day`, the mean of its local standard-time day) and how the curves continue
+beyond their temperatures (`:linear` or `:clamp`, `ev_curve`).
+"""
+struct EVModel
+    curves::EVCurves
+    fleet::Dict{String, Float64}
+    basis::Symbol
+    extrapolation::Symbol
+    function EVModel(curves::EVCurves, fleet::AbstractDict, basis::Symbol, extrapolation::Symbol)
+        basis in EV_BASES || throw(ArgumentError("basis is one of $EV_BASES, not $(repr(basis))"))
+        extrapolation in EV_EXTRAPOLATIONS ||
+            throw(ArgumentError("extrapolation is :linear or :clamp, not $(repr(extrapolation))"))
+        all(>=(0), values(fleet)) || throw(ArgumentError("a zone has a negative fleet"))
+        return new(curves, Dict{String, Float64}(String(z) => Float64(v) for (z, v) in fleet), basis, extrapolation)
+    end
+end
+EVModel(curves::EVCurves=ev_curves(), fleet::AbstractDict=ev_fleet(); basis::Symbol=:trailing24,
+        extrapolation::Symbol=:linear) = EVModel(curves, fleet, basis, extrapolation)
+
+"""
+    ev_hours(times; calendar_year=nothing)
+
+The local standard-time hour (0-23) and whether it is a weekday, for each UTC hour of `times`. With `calendar_year`,
+both are taken from the same position in that year (`same_position`), and `times` must be one standard year.
+"""
+function ev_hours(times::AbstractVector{DateTime}; calendar_year=nothing)
+    cal = calendar_year === nothing ? times : same_position(times, calendar_year)
+    local_ = cal .+ EV_LOCAL_OFFSET
+    return hour.(local_), dayofweek.(local_) .<= 5
+end
+
+"""
+    trailing_mean(temp, times; zones=ZONES, hours=24)
+
+For each UTC hour of `times`, each zone's mean temperature over that hour and the `hours - 1` before it, from the
+rows of `temp` in that window (fewer at the start of the record, and NaN values skipped). Returns `time` and one
+column per zone.
+"""
+function trailing_mean(temp::AbstractDataFrame, times::AbstractVector{DateTime}; zones=ZONES, hours::Integer=24)
+    pos = Dict(t => i for (i, t) in enumerate(temp.time))
+    X = Matrix{Float64}(temp[!, zones])
+    out = DataFrame("time" => collect(times))
+    M = fill(NaN, length(times), length(zones))
+    for (i, u) in enumerate(times)
+        rows = [r for r in (get(pos, u - Hour(k), 0) for k in 0:(hours - 1)) if r > 0]
+        for j in eachindex(zones)
+            M[i, j] = nanmean(X[r, j] for r in rows)
+        end
+    end
+    for (j, z) in enumerate(zones)
+        out[!, z] = M[:, j]
+    end
+    return out
+end
+
+"""
+    local_day_mean(temp, times; zones=ZONES)
+
+For each UTC hour of `times`, each zone's mean temperature over the local standard-time day (UTC-5) that contains
+it, from the hours of `temp` in that day; `times` must all be in `temp`. The first and last days of a record that
+starts or ends inside a local day are averaged over the hours it has. Returns `time` and one column per zone.
+"""
+function local_day_mean(temp::AbstractDataFrame, times::AbstractVector{DateTime}; zones=ZONES)
+    lo, hi = minimum(times) - Day(1), maximum(times) + Day(1)
+    rows = (temp.time .>= lo) .& (temp.time .<= hi)
+    days = Date.(temp.time[rows] .+ EV_LOCAL_OFFSET)
+    sums = Dict{Date, Vector{Float64}}()
+    counts = Dict{Date, Vector{Int}}()
+    X = Matrix{Float64}(temp[rows, zones])
+    for (i, d) in enumerate(days)
+        s, n = get!(() -> zeros(length(zones)), sums, d), get!(() -> zeros(Int, length(zones)), counts, d)
+        for j in eachindex(zones)
+            isnan(X[i, j]) || (s[j] += X[i, j]; n[j] += 1)
+        end
+    end
+    out = DataFrame("time" => collect(times))
+    tdays = Date.(times .+ EV_LOCAL_OFFSET)
+    for (j, z) in enumerate(zones)
+        out[!, z] = [haskey(sums, d) && counts[d][j] > 0 ? sums[d][j] / counts[d][j] : NaN for d in tdays]
+    end
+    return out
+end
+
+"""
+    predict(m::EVModel, temp; times=nothing, calendar_year=nothing)
+
+Hourly EV charging load (MW) by zone for the UTC hours `times` (default: every hour of `temp`), after a `time`
+column: each zone's curve at its temperature (by `m.basis`: the trailing 24-hour mean, the hour's own or the local
+day's mean), times its fleet over 100,000 and divided by 1,000. Pass the whole temperature record, so that the means
+at the start and end of a year have all their hours.
+"""
+function predict(m::EVModel, temp::AbstractDataFrame; times=nothing, calendar_year=nothing)
+    times = times === nothing ? collect(temp.time) : collect(times)
+    zones = [z for z in ZONES if haskey(m.fleet, z)]
+    hourly = at_times(select(temp, "time", zones), times)
+    any(isnan, Matrix{Float64}(hourly[!, zones])) &&
+        throw(ArgumentError("missing temperature for some of the requested hours"))
+    T = m.basis == :hourly ? hourly : m.basis == :trailing24 ? trailing_mean(temp, times; zones) :
+        local_day_mean(temp, times; zones)
+    hours, weekday = ev_hours(times; calendar_year)
+    out = DataFrame("time" => times)
+    for z in zones
+        scale = m.fleet[z] / EV_PROFILE_FLEET / 1000
+        out[!, z] = [ev_curve(m.curves, hours[i], weekday[i], T[i, z]; m.extrapolation) * scale
+                     for i in eachindex(times)]
+    end
+    return out
+end
