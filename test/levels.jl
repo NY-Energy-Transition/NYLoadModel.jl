@@ -17,13 +17,13 @@ growth(; total=200.0, base_total=180.0, res=10.0, com=2.0, ev=8.0) =
         @test L.capped_level(5.0, 10.0) == (0.5, 0.0)
         @test L.capped_level(15.0, 10.0) == (1.0, 5.0)          # energy above full adoption goes to the baseline
         @test L.capped_level(-1.0, 10.0) == (0.0, 0.0)
-        @test L.capped_level(15.0, 10.0; cap=false) == (1.5, 0.0)  # the ev level: a larger fleet
+        @test L.capped_level(15.0, 10.0; cap=false) == (1.5, 0.0)  # cap=false, as for ev: no upper limit, no excess
         @test_throws ArgumentError L.capped_level(1.0, 0.0)
     end
 
     @testset "adoption fractions" begin
         @test L.Adoption(0.3).fraction == 0.3
-        @test L.Adoption(2.4).fraction == 2.4      # allowed for ev; scenario_levels refuses it for res and com
+        @test L.Adoption(2.4).fraction == 2.4      # allowed for ev; scenario_levels rejects it for res and com
         @test_throws ArgumentError L.Adoption(-0.1)
     end
 

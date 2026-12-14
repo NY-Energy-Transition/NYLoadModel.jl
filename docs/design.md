@@ -104,8 +104,7 @@ Choices in the EV model that Vivek has not reviewed:
   daylight saving time from March to November;
 - weekdays come from the 2019 calendar, as for the other components, and holidays count as the weekdays they fall on,
   as in the notebook;
-- the zonal fleet is acorn-julia's, 3,000,000 vehicles, whose source is not public (`src/data/PROVENANCE.md`), and
-  an ev level of 1 stands for that fleet ("EV level and number of vehicles").
+- the zonal fleet is acorn-julia's, 3,000,000 vehicles, whose source is not public (`src/data/PROVENANCE.md`).
 
 ## Tests of the baseline network against observed load
 
@@ -557,13 +556,14 @@ the hour is warmer than the day before it (2,774 MW at 17:00 EST, against 2,749 
 ### EV level and number of vehicles
 
 At an ev level of 1, the default series is for 3,000,000 vehicles: over 1982-2019 it has 10.89-11.14 TWh a year (3,680
-kWh per vehicle on average), a mean load of 1,260 MW and annual peaks of 3,277-3,509 MW. `levels` does not cap the ev
-level at 1, unlike the res and com levels (README, "Purpose"): those are shares of a building stock's heat pumps, while
-the ev level is a multiple of the series' fleet, and a level above 1 stands for a larger fleet (Vivek, 2026-12-14). In
-the ACORN study of ny-energy-transition (GenX's Current Policy demand plus distributed PV, with EFS's High
-electrification, Moderate technology scenario in 2040), EFS's light-duty vehicles add 26.2 TWh in 2012 weather. The 2012
-series has 10.9 TWh, so the ev level is about 2.4, the equivalent of 7.2 million vehicles. When the level was capped at
-1, the other 15.3 TWh went to the baseline, with the baseline's hourly shape, and its level rose to 1.205.
+kWh per vehicle on average), a mean load of 1,260 MW and annual peaks of 3,277-3,509 MW. The ev level is a multiple of
+the series' fleet and has no upper limit, so a level above 1 stands for a larger fleet (Vivek, 2026-12-14). The res and
+com levels are shares of full adoption and at most 1 (README, "Purpose"). In the ACORN study of ny-energy-transition
+(GenX's Current Policy demand plus distributed PV, with EFS's High electrification, Moderate technology scenario in
+2040), EFS's light-duty vehicles add 26.2 TWh in 2012 weather. The 2012 series has 10.9 TWh, so the ev level from EFS is
+about 2.4, the energy of about 7.2 million vehicles at 25 miles a day. Capping the ev level at 1 would move the other
+15.3 TWh to the baseline, with the baseline's hourly shape (a baseline level of 1.205), and lower New York's 2012
+coincident peak by 2.4 GW (44,507 against 46,878 MW).
 
 ## Open items
 
