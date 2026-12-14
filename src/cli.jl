@@ -248,8 +248,8 @@ function cli_settings(; testing::Bool=false)
             help = "the target's columns to sum, joined by commas (New York's zones)"
         "--ev-twh"
             arg_type = Float64
-            help = "with --target, the EV component's annual energy (TWh, in the weather year), such as the EV load " *
-                   "of the GenX case; the other components share the rest of the target as EFS splits it"
+            help = "with --target, the EV component's annual energy (TWh, in the weather year), for a target " *
+                   "whose EV load is not EFS's; the other components share the rest of the target as EFS splits it"
         "--weather-year"
             arg_type = Int
             default = EFS_WEATHER_YEAR

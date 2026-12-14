@@ -123,11 +123,11 @@ end uses divided by its energy at a level of 1. The res and com levels are at mo
 above full adoption goes to the baseline; the ev level has no upper limit. The baseline's level then makes the total
 equal the target.
 
-`fixed_twh` gives the annual energy (TWh, in `full`'s weather year) of any of res, com and ev, such as the EV load of
-the GenX case behind the target. Each such component takes that energy instead of its EFS increase, and EFS's total
-less those components' increases is rescaled to the target less their energies, so the other components keep EFS's
-split of what remains. A fixed res or com energy above full adoption is still capped, with the excess going to the
-baseline.
+`fixed_twh` gives the annual energy (TWh, in `full`'s weather year) of any of res, com and ev, for a target whose load
+in those end uses does not come from EFS. Each such component takes that energy instead of its rescaled EFS increase.
+The factor `scale` is then the target less the fixed energies, divided by EFS's total less the fixed components'
+increases, so the other components keep EFS's split of what remains. A fixed res or com energy above full adoption
+gives a level of 1, with the excess going to the baseline.
 
 Returns `levels` (a Dict keyed by `LEVEL_KEYS`) and `table`: each component's level, energy (TWh) and peak (MW), the
 EFS increase it stands for, and the total against the target.
