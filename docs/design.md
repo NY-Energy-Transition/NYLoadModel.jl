@@ -815,7 +815,8 @@ weather by 2.1 GW (41,691 against 43,768 MW).
    The three networks were trained on 2026-12-13 ("Neighboring regions' networks"). On 2026-12-14 Vivek chose B2 from
    the splits compared in "Splitting PJM between PJM_East and PJM_Rest": the PJM network's total times PJM_East's share
    with the cooling term. It uses only EIA-930's subregion files, TGW's temperatures and the PJM network, and no Data
-   Miner data, so its PJM_East and PJM_Rest series can be shared. Still open: the scaling to GenX's demand.
+   Miner data, so its PJM_East and PJM_Rest series can be shared; release data-2026-12-14 publishes the share and the
+   series. Still open: the scaling to GenX's demand.
 9. EV clock time. EVI-Pro Lite's profiles are in local time, and drivers' schedules follow clock time, which moves to
    daylight saving time from March to November. The model uses standard time all year, just as the building networks
    read NREL's timestamps as standard time, so from March to November its charging runs an hour late on the clock.
