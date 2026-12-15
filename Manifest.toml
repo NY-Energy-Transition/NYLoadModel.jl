@@ -2,7 +2,7 @@
 
 julia_version = "1.12.5"
 manifest_format = "2.0"
-project_hash = "198bdae46c116b410b0506c930f4b0f48b493431"
+project_hash = "acfff171bbb2388260839e9e725f9263e8eeaee6"
 
 [[deps.ADTypes]]
 deps = ["PrecompileTools"]
@@ -792,6 +792,11 @@ version = "2.14.11"
     BlockBandedMatrices = "ffab5731-97b5-5995-9138-79e8c1846df0"
     StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 
+[[deps.LazyArtifacts]]
+deps = ["Artifacts", "Pkg"]
+uuid = "4af54fe1-eca0-43a8-85a7-787d91b784e3"
+version = "1.11.0"
+
 [[deps.LazyJLLWrappers]]
 deps = ["Artifacts", "Libdl", "Pkg", "Preferences", "TOML"]
 git-tree-sha1 = "4753919f2a12d14862eab9e4e4cfa2ed08af48d3"
@@ -1111,7 +1116,7 @@ version = "0.9.62"
     cuDNN = "02a925ec-e4fe-4b08-9a7e-0d78e3d38ccd"
 
 [[deps.NYLoadModel]]
-deps = ["ArgParse", "CSV", "DataFrames", "Dates", "Downloads", "JSON", "LinearAlgebra", "Lux", "Optimisers", "Parquet2", "Printf", "Random", "Statistics", "TimeZones", "URIs", "XLSX", "ZipArchives", "Zygote"]
+deps = ["ArgParse", "Artifacts", "CSV", "DataFrames", "Dates", "Downloads", "JSON", "LazyArtifacts", "LinearAlgebra", "Lux", "Optimisers", "Parquet2", "Printf", "Random", "Statistics", "TimeZones", "URIs", "XLSX", "ZipArchives", "Zygote"]
 path = "."
 uuid = "4da900ca-dbe3-49b8-9439-1d84cc7f998c"
 version = "0.1.0"
