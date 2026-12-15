@@ -246,6 +246,10 @@ function cli_settings(; testing::Bool=false)
             help = "hourly target load (MW), a CSV file such as a GenX case's Demand_data.csv"
         "--target-columns"
             help = "the target's columns to sum, joined by commas (New York's zones)"
+        "--ev-twh"
+            arg_type = Float64
+            help = "with --target, the EV component's annual energy (TWh, in the weather year), for a target " *
+                   "whose EV load is not EFS's; the other components share the rest of the target as EFS splits it"
         "--weather-year"
             arg_type = Int
             default = EFS_WEATHER_YEAR
@@ -539,6 +543,7 @@ function run_levels(a)
     target = a["target"] !== nothing
     target && any(!isnothing, values(given)) &&
         throw(ArgumentError("--res, --com and --ev do not apply with --target, which sets every level"))
+    !target && a["ev-twh"] !== nothing && throw(ArgumentError("--ev-twh applies only with --target"))
     if !target
         for (c, v) in given
             v === nothing || continue
@@ -564,7 +569,8 @@ function run_levels(a)
         a["target-columns"] === nothing && throw(ArgumentError("--target needs --target-columns"))
         t = CSV.read(a["target"], DataFrame)
         cols = String.(strip.(split(a["target-columns"], ",")))
-        target_levels(vec(sum(Matrix{Float64}(t[!, cols]); dims=2)), full, growth)
+        fixed = a["ev-twh"] === nothing ? Dict{String, Float64}() : Dict("ev" => a["ev-twh"])
+        target_levels(vec(sum(Matrix{Float64}(t[!, cols]); dims=2)), full, growth; fixed_twh=fixed)
     else
         scenario_levels(; res=given["res"], com=given["com"], ev=given["ev"], base, full, growth, scale=a["scale"])
     end

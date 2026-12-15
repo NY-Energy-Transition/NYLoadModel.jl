@@ -40,7 +40,9 @@ res and com, the series' fleet for ev). A component's EFS increase is EFS's incr
 light-duty vehicles for ev. The levels are set in one of two ways:
 - from a target load series in one weather year, such as the demand of the GenX case behind a portfolio. Each of
   res, com and ev takes the same share of the target's annual energy as its EFS increase is of EFS's total in the
-  model year, and the baseline takes the rest, so New York's annual energy equals the target's;
+  model year, and the baseline takes the rest, so New York's annual energy equals the target's. `--ev-twh` fixes the
+  EV component's energy (TWh in the weather year) instead, for a target whose EV load does not come from EFS, and res
+  and com then take EFS's split of the rest of the target;
 - component by component: each of res, com and ev is a percentage (of full adoption for res and com, `--res 40%`; of the
   series' fleet for ev, `--ev 240%`) or a multiple of its EFS increase (`efs`, or `efs:2` for twice it). With `--efs`, a
   component not given is `efs`. Levels relative to EFS are computed in 2012 weather, EFS's weather year.

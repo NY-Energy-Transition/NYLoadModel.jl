@@ -113,7 +113,7 @@ function capped_level(twh, full_twh; cap::Bool=true)
 end
 
 """
-    target_levels(target, full, growth)
+    target_levels(target, full, growth; fixed_twh=Dict())
 
 Levels that make ACORN's New York load add up to the annual energy of `target`, an hourly series (MW) in the same
 weather year as `full` (from `full_adoption_series`, with all four components). `growth` is `efs_growth` for the EFS
@@ -123,21 +123,35 @@ end uses divided by its energy at a level of 1. The res and com levels are at mo
 above full adoption goes to the baseline; the ev level has no upper limit. The baseline's level then makes the total
 equal the target.
 
+`fixed_twh` gives the annual energy (TWh, in `full`'s weather year) of any of res, com and ev, for a target whose load
+in those end uses does not come from EFS. Each such component takes that energy instead of its rescaled EFS increase.
+The factor `scale` is then the target less the fixed energies, divided by EFS's total less the fixed components'
+increases, so the other components keep EFS's split of what remains. A fixed res or com energy above full adoption
+gives a level of 1, with the excess going to the baseline.
+
 Returns `levels` (a Dict keyed by `LEVEL_KEYS`) and `table`: each component's level, energy (TWh) and peak (MW), the
 EFS increase it stands for, and the total against the target.
 """
-function target_levels(target::AbstractVector, full::AbstractDict, growth)
+function target_levels(target::AbstractVector, full::AbstractDict, growth;
+                       fixed_twh::AbstractDict=Dict{String, Float64}())
     need(full, LEVEL_KEYS...)
+    bad = setdiff(keys(fixed_twh), ("res", "com", "ev"))
+    isempty(bad) || throw(ArgumentError("only res, com and ev can have a fixed energy, not $(join(bad, ", "))"))
+    all(>=(0), values(fixed_twh)) || throw(ArgumentError("a fixed energy must be 0 or more"))
     target_twh = annual_twh(target)
-    scale = target_twh / growth.total
+    fixed_total = sum(values(fixed_twh); init=0.0)
+    fixed_total < target_twh ||
+        throw(ArgumentError("the fixed energies ($(round(fixed_total; digits=2)) TWh) are not below the target's"))
+    scale = (target_twh - fixed_total) / (growth.total - sum((growth.increase[c] for c in keys(fixed_twh)); init=0.0))
     levels, excess = Dict{String, Float64}(), 0.0
     for c in ("res", "com", "ev")
-        levels[c], extra = capped_level(scale * growth.increase[c], annual_twh(full[c]); cap=c in CAPPED)
+        twh = haskey(fixed_twh, c) ? Float64(fixed_twh[c]) : scale * growth.increase[c]
+        levels[c], extra = capped_level(twh, annual_twh(full[c]); cap=c in CAPPED)
         excess += extra
     end
     rest = target_twh - sum(levels[c] * annual_twh(full[c]) for c in ("res", "com", "ev"))
     levels["base"] = rest / annual_twh(full["base"])
-    table = level_table(levels, full, growth, scale)
+    table = level_table(levels, full, growth, scale; fixed=keys(fixed_twh))
     push!(table, ("target", missing, target_twh, maximum(target), missing))
     return (levels=levels, table=table, scale=scale, excess_twh=excess)
 end
@@ -194,8 +208,8 @@ function scenario_levels(; res, com, ev, base=nothing, full=nothing, growth=noth
 end
 
 """Each component's level, energy (TWh) and peak (MW) at that level, and the EFS increase (TWh, rescaled) it stands
-for; then the total."""
-function level_table(levels, full, growth, scale)
+for (missing for a component whose energy is fixed); then the total."""
+function level_table(levels, full, growth, scale; fixed=())
     t = DataFrame(component=String[], level=Union{Missing, Float64}[], twh=Float64[], peak_mw=Float64[],
                   efs_increase_twh=Union{Missing, Float64}[])
     total = zeros(length(first(values(full))))
@@ -203,7 +217,7 @@ function level_table(levels, full, growth, scale)
         haskey(full, c) || continue
         x = levels[c] .* full[c]
         total .+= x
-        inc = growth === nothing || c == "base" ? missing : scale * growth.increase[c]
+        inc = growth === nothing || c == "base" || c in fixed ? missing : scale * growth.increase[c]
         push!(t, (c, levels[c], annual_twh(x), maximum(x), inc))
     end
     push!(t, ("total", missing, annual_twh(total), maximum(total), missing))
