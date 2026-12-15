@@ -34,31 +34,30 @@ it. The level is set in one of two places:
 The baseline series is at the load level of the network's last training year (2019 with the commands below), so a
 `load_scaling` of 1.0 for `base` keeps that load level and 1.1 raises every hour by 10%.
 
-The `levels` command writes ACORN's `load_scaling` (base, res, com and ev) for series at full adoption. A
-component's EFS increase is EFS's increase from 2018 to a model year (`--efs-year`) in that component's end uses:
-space heating and cooling, and water heating, for res and com, and light-duty vehicles for ev. The levels are set in
-one of two ways:
+The `levels` command writes ACORN's `load_scaling` (base, res, com and ev) for series at a level of 1 (full adoption for
+res and com, the series' fleet for ev). A component's EFS increase is EFS's increase from 2018 to a model year
+(`--efs-year`) in that component's end uses: space heating and cooling, and water heating, for res and com, and
+light-duty vehicles for ev. The levels are set in one of two ways:
 - from a target load series in one weather year, such as the demand of the GenX case behind a portfolio. Each of
   res, com and ev takes the same share of the target's annual energy as its EFS increase is of EFS's total in the
   model year, and the baseline takes the rest, so New York's annual energy equals the target's;
-- component by component: each of res, com and ev is a percentage of full adoption (`--res 40%`) or a multiple of
-  its EFS increase (`efs`, or `efs:2` for twice it). With `--efs`, a component not given is `efs`. Levels relative to
-  EFS are computed in 2012 weather, EFS's weather year.
+- component by component: each of res, com and ev is a percentage (of full adoption for res and com, `--res 40%`; of the
+  series' fleet for ev, `--ev 240%`) or a multiple of its EFS increase (`efs`, or `efs:2` for twice it). With `--efs`, a
+  component not given is `efs`. Levels relative to EFS are computed in 2012 weather, EFS's weather year.
 
-The ev level scales the run's `load_ev` series, which `levels` takes to be full adoption. The series that `build --ev`
-writes is for the fleet it is given, and an ev level of x stands for x times that fleet. Since `levels` caps every level
-at 1, the series must have at least the EV energy that the target or EFS gives the ev component; otherwise the ev level
-stops at 1 and the rest goes to the baseline (`docs/design.md`, "EV level and number of vehicles"). A target, or an ev
-level relative to EFS, needs that series as `--ev-series`. In the second way, `--base` sets the baseline's level. By
-default it is 1 without `--efs`; with `--efs`, the baseline takes EFS's increase in every other end use. With a target,
-the baseline takes the rest, and `--base` has no effect.
+The ev level scales the run's `load_ev` series and has no upper limit: the series that `build --ev` writes is for the
+fleet it is given, and an ev level of x stands for x times that fleet (`docs/design.md`, "EV level and number of
+vehicles"). A target, or an ev level relative to EFS, needs that series as `--ev-series`. In the second way, `--base`
+sets the baseline's level. By default it is 1 without `--efs`; with `--efs`, the baseline takes EFS's increase in every
+other end use. With a target, the baseline takes the rest, and `--base` has no effect.
 
-EFS's energy is multiplied by a factor before it is divided by a component's full-adoption energy. With a target,
-the factor makes EFS's total in the model year equal the target's energy. Otherwise it makes EFS's 2018 total equal
-the baseline's energy in 2012 weather, so that each EFS increase is the same fraction of the baseline's energy as it
-is of EFS's 2018 total; `--scale` sets another factor. An electrification level (res, com or ev) set from EFS or a
-target is at most 1, since a level above 1 would mean more than full adoption. The energy beyond full adoption goes to
-the baseline and takes the baseline's hourly shape; with `--base` set to a number, it is dropped.
+EFS's energy is multiplied by a factor before it is divided by a component's full-adoption energy. With a target, the
+factor makes EFS's total in the model year equal the target's energy. Otherwise it makes EFS's 2018 total equal the
+baseline's energy in 2012 weather, so that each EFS increase is the same fraction of the baseline's energy as it is of
+EFS's 2018 total; `--scale` sets another factor. A res or com level is at most 1, since at a level of 1 every building
+that can take the upgrade has it: a percentage above 100% is an error, and a level from EFS or a target is capped at 1.
+The energy beyond full adoption goes to the baseline and takes the baseline's hourly shape; with `--base` set to a
+number, it is dropped.
 
 For New York's neighbors in ACORN (ISO-NE, PJM and Ontario's IESO), ny-load-model writes one file per weather year
 with each region's total hourly load (`neighbor_load_<year>.csv`), from one network per region ("Neighboring regions"
@@ -450,7 +449,7 @@ julia --project=. -m NYLoadModel levels --efs data/efs/efs_high_moderate_ny.csv 
     --resstock-model models/resstock_up01.network.json --comstock-model models/comstock_up01_08.network.json \
     --ev-series load_ev_2012.csv --out levels.json
 
-# percentages of full adoption, with the baseline at its 2019 level
+# percentages: of full adoption for res and com, of the EV series' fleet for ev; the baseline at its 2019 level
 julia --project=. -m NYLoadModel levels --res 40% --com 25% --ev 60% --out levels.json
 ```
 
