@@ -2,24 +2,26 @@
 
 """
     build(temperature, years, series_dir; config_dir=nothing, baseline=nothing, sectors=Dict(), sector_levels=Dict(),
-          calendar_year=SIENNA_YEAR, baseline_year=nothing, var="T2C", verbose=true)
+          ev=nothing, calendar_year=SIENNA_YEAR, baseline_year=nothing, var="T2C", verbose=true)
 
 Write load_<component>_<year>.csv for each weather year in `years` (`nothing`: every year the temperature covers
 completely, `complete_years`) and, if `config_dir` is given, the configs.
 
 `temperature` is a path to a zonal temperature file (`read_zonal_temperature`) or a wide table. `sectors` maps
-"resstock" and "comstock" to a `SectorModel`, and `sector_levels` maps them to a level Dict by zone. `calendar_year`
-is the year whose days of week and holidays are used (default 2019, sienna_ny's calendar); `nothing` uses each weather
-year's own calendar. `baseline_year` is the baseline network's year input (default: its last training year). Returns
-annual energy (TWh) and peak (MW) by year and component, also written to <series_dir>/load_summary.csv.
+"resstock" and "comstock" to a `SectorModel`, and `sector_levels` maps them to a level Dict by zone. `ev` is an
+`EVModel`, whose series (load_ev_<year>.csv) is written for its fleet; no EV config is written, so a run keeps its
+own bus participation factors for EV load. `calendar_year` is the year whose days of week and holidays are used
+(default 2019, ACORN's calendar); `nothing` uses each weather year's own calendar. `baseline_year` is the baseline
+network's year input (default: its last training year). Returns annual energy (TWh) and peak (MW) by year and
+component, also written to <series_dir>/load_summary.csv.
 """
 function build(temperature, years, series_dir::AbstractString; config_dir=nothing, baseline=nothing,
-               sectors=Dict{String, SectorModel}(), sector_levels=Dict{String, Any}(), calendar_year=SIENNA_YEAR,
-               baseline_year=nothing, var::AbstractString="T2C", verbose::Bool=true)
+               sectors=Dict{String, SectorModel}(), sector_levels=Dict{String, Any}(), ev=nothing,
+               calendar_year=SIENNA_YEAR, baseline_year=nothing, var::AbstractString="T2C", verbose::Bool=true)
     temp = temperature isa AbstractDataFrame ? temperature : read_zonal_temperature(temperature; var)
     years === nothing && (years = complete_years(temp))
-    baseline === nothing && isempty(sectors) &&
-        throw(ArgumentError("no baseline or building model given: nothing to build"))
+    baseline === nothing && isempty(sectors) && ev === nothing &&
+        throw(ArgumentError("no baseline, building or EV model given: nothing to build"))
     missing_levels = sort(collect(setdiff(keys(sectors), keys(sector_levels))))
     isempty(missing_levels) || throw(ArgumentError("no electrification level for $missing_levels"))
     names_ = sort(collect(keys(sectors)); by=n -> (n == "resstock" ? 0 : n == "comstock" ? 1 : 2, n))
@@ -35,6 +37,7 @@ function build(temperature, years, series_dir::AbstractString; config_dir=nothin
             full = predict(sectors[name], temp; times, calendar_year)
             push!(out, name => apply_levels(full, sector_levels[name]))
         end
+        ev === nothing || push!(out, "ev" => predict(ev, temp; times, calendar_year))
         for (name, load) in out
             write_series(load, name, y, series_dir)
             M = Matrix{Float64}(load[!, ZONES])
@@ -46,6 +49,7 @@ function build(temperature, years, series_dir::AbstractString; config_dir=nothin
     end
     if config_dir !== nothing
         for (name, e) in energy
+            name == "ev" && continue
             mean_energy = Dict(z => sum(d[z] for d in e) / length(e) for z in ZONES)
             part = name == "baseline" ? baseline_participation() :
                    sector_participation(name, sectors[name].upgrade)
