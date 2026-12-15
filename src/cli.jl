@@ -76,6 +76,10 @@ function cli_settings(; testing::Bool=false)
             help = "download PUDL's FERC Form 714 hourly demand table and write PJM's hourly UTC total load " *
                    "(public data)"
             action = :command
+        "download-eia930"
+            help = "download EIA-930's half-year subregion files and write PJM's hourly UTC load by transmission " *
+                   "zone (public data)"
+            action = :command
         "neighbor-temperature"
             help = "average a file of TGW cell temperatures (python/scripts/hopper/extract_tgw_cells.py) into the " *
                    "temperature of every zone in neighbor_weights.csv"
@@ -113,8 +117,12 @@ function cli_settings(; testing::Bool=false)
             help = "write sienna_ny load series and configs for weather years"
             action = :command
         "train-region"
-            help = "train a neighboring region's network (ISONE, IESO or PJM) on its total load and the " *
-                   "population-weighted temperature of its zones"
+            help = "train a neighboring region's network (ISONE, IESO, PJM, PJM_East or PJM_Rest) on its total " *
+                   "load and the population-weighted temperature of its zones"
+            action = :command
+        "pjm-share"
+            help = "fit PJM_East's share of PJM's load on EIA-930's subregions, to split the PJM network's total " *
+                   "(region-series --pjm-share)"
             action = :command
         "region-series"
             help = "write the neighboring regions' load series for weather years, one file a year"
@@ -125,7 +133,10 @@ function cli_settings(; testing::Bool=false)
                                    ("download-ieso", "--raw-dir", "e.g. 2002-2019"),
                                    ("download-pjm", "--raw-dir", "e.g. 2002-2019"),
                                    ("download-ferc714", "--raw-dir",
-                                    "e.g. 2006-2019; the PJM network trains on 2014 and 2016-2019")]
+                                    "e.g. 2006-2019; the PJM network trains on 2014 and 2016-2019"),
+                                   ("download-eia930", "--raw-dir",
+                                    "e.g. 2018-2026; the files start in July 2018, PJM's usable hours on 18 " *
+                                    "September 2018")]
         add_arg_table!(s[cmd],
                        "--years", Dict(:required => true, :help => years_help),
                        dir, Dict(:required => true),
@@ -354,16 +365,17 @@ function cli_settings(; testing::Bool=false)
         "--region"
             required = true
             range_tester = in(keys(REGIONS))
-            help = "ISONE, IESO or PJM"
+            help = "ISONE, IESO, PJM, PJM_East or PJM_Rest"
         "--load"
             required = true
-            help = "hourly load from download-isone (ISONE), download-ieso --kind ontario (IESO) or " *
-                   "download-ferc714 (PJM)"
+            help = "hourly load from download-isone (ISONE), download-ieso --kind ontario (IESO), " *
+                   "download-ferc714 (PJM) or download-eia930 (PJM_East, PJM_Rest)"
         "--temperature"
             required = true
             help = "zone temperatures from neighbor-temperature (T2_zones_<experiment>.parquet)"
         "--years"
-            help = "training years (default: ISONE 2004-2019, IESO 2003-2019, PJM 2014,2016-2019)"
+            help = "training years (default: ISONE 2004-2019, IESO 2003-2019, PJM 2014,2016-2019, PJM_East and " *
+                   "PJM_Rest 2018-2019)"
         "--seeds"
             arg_type = Int
             default = length(SEEDS)
@@ -371,6 +383,33 @@ function cli_settings(; testing::Bool=false)
         "--out"
             required = true
             help = "model file (.network.json)"
+    end
+    @add_arg_table! s["pjm-share"] begin
+        "--load"
+            required = true
+            help = "PJM's load by transmission zone, from download-eia930"
+        "--until"
+            help = "the first day not used, such as 2026-07-01 (default: use every hour)"
+        "--temperature"
+            help = "zone temperatures (T2_zones_historical_1980_2019.parquet); if given, the share also has a " *
+                   "temperature term (--term)"
+        "--term"
+            default = "cooling"
+            range_tester = in(("cooling", "season"))
+            help = "the temperature term: cooling (PJM_East's and PJM_Rest's cooling degrees above --cooling-base, " *
+                   "with one coefficient each for the whole year) or season (PJM_East's temperature minus " *
+                   "PJM_Rest's, a coefficient for each season); the default is cooling"
+        "--cooling-base"
+            arg_type = Float64
+            default = COOLING_BASE
+            help = "base temperature (°C) of the cooling degrees"
+        "--year"
+            arg_type = Int
+            default = maximum(REGIONS["PJM"].years)
+            help = "the year whose level of the share is used: the PJM network's year input"
+        "--out"
+            required = true
+            help = "share model (.json)"
     end
     @add_arg_table! s["region-series"] begin
         "--temperature"
@@ -392,6 +431,8 @@ function cli_settings(; testing::Bool=false)
         "--network-year"
             arg_type = Int
             help = "the networks' year input (default: each network's last training year)"
+        "--pjm-share"
+            help = "a share model from pjm-share: the PJM network's column is split into PJM_East and PJM_Rest"
     end
     return s
 end
@@ -418,6 +459,9 @@ function run_command(args::AbstractVector{<:AbstractString}; testing::Bool=false
         elseif cmd == "download-ferc714"
             FERC714.download(a["raw-dir"])
             load = FERC714.prepare(a["raw-dir"], first_year, last_year)
+        elseif cmd == "download-eia930"
+            EIA930.download(first_year, last_year, a["raw-dir"])
+            load = EIA930.prepare(a["raw-dir"], first_year, last_year)
         else
             PJM.download(first_year, last_year, a["raw-dir"]; pause=a["pause"])
             load = PJM.prepare(a["raw-dir"], first_year, last_year)
@@ -514,13 +558,23 @@ function run_command(args::AbstractVector{<:AbstractString}; testing::Bool=false
                        years=a["years"] === nothing ? nothing : years_arg(a["years"]), seeds=0:(a["seeds"] - 1))
         save_model(a["out"], m)
         println("wrote $(a["out"])")
+    elseif cmd == "pjm-share"
+        load = read_load(a["load"])
+        a["until"] === nothing || (load = load[load.time .< DateTime(Date(a["until"])), :])
+        temp = a["temperature"] === nothing ? nothing : read_zone_temperatures(a["temperature"])
+        m = fit_share(load; zone_temp=temp, term=a["term"], cooling_base=a["cooling-base"], year=a["year"])
+        save_share(a["out"], m)
+        println("$(a["out"]): $(thousands(m.info["hours"])) hours, $(m.info["first_hour"]) to " *
+                "$(m.info["last_hour"]); PJM_East's share in $(m.year) " *
+                "$(round(100 * m.info["annual_share"][string(m.year)]; digits=2))%; temperature term: $(m.term)")
     elseif cmd == "region-series"
         models = BaselineModel[load_model(p) for p in a["model"]]
         summary = write_region_series(models, read_zone_temperatures(a["temperature"]),
                                       a["years"] == "all" ? nothing : years_arg(a["years"]), a["out-dir"];
                                       calendar_year=a["calendar-year"] == "own" ? nothing :
                                                     parse(Int, a["calendar-year"]),
-                                      year=a["network-year"])
+                                      year=a["network-year"],
+                                      share=a["pjm-share"] === nothing ? nothing : load_share(a["pjm-share"]))
         stats = combine(groupby(summary, "region"; sort=false), nrow => "years",
                         "twh" => (x -> round(mean(x); digits=1)) => "twh_mean",
                         "twh" => (x -> round(minimum(x); digits=1)) => "twh_min",

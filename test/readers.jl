@@ -1,7 +1,7 @@
 # Load readers on small synthetic files laid out like the published ones, and the PJM downloader against a fake API.
 using CSV, DataFrames, Dates, Parquet2, Test, XLSX
 using NYLoadModel
-using NYLoadModel: NYISO, ISONE, IESO, PJM, FERC714
+using NYLoadModel: NYISO, ISONE, IESO, PJM, FERC714, EIA930
 
 @testset "ISO-NE" begin
     @testset "to_utc on DST days" begin
@@ -132,6 +132,73 @@ end
         dir2 = mktempdir()
         write_table(dir2, [(999, DateTime(2016, 7, 1, 5), 1.0)])
         @test_throws r"PJM" FERC714.prepare(dir2, 2016, 2016)
+    end
+end
+
+@testset "EIA-930" begin
+    utc_end(t) = Dates.format(t + Hour(1), "mm/dd/yyyy I:MM:SS p")
+    """A subregion file with PJM's 20 subregions in the UTC hours beginning at `times` (zone k: 1000 + 10k + hour
+    index), changed by `edits` (code, hour index) => value string, and a row of another balancing authority."""
+    function write_eia930(path, times; edits=Dict())
+        lines = ["\"Balancing Authority\",\"Data Date\",\"Hour Number\",\"Sub-Region\",\"Demand (MW)\"," *
+                 "\"Local Time at End of Hour\",\"UTC Time at End of Hour\""]
+        codes = sort(collect(keys(EIA930.SUBREGIONS)))
+        for (i, t) in enumerate(times), (k, c) in enumerate(codes)
+            v = get(edits, (c, i), string(1000 + 10k + i))
+            push!(lines, "PJM,01/01/2000,1,$c,$v,01/01/2000 1:00:00 AM,$(utc_end(t))")
+        end
+        push!(lines, "CISO,01/01/2000,1,PGAE,5,01/01/2000 1:00:00 AM,$(utc_end(first(times)))")
+        write(path, join(lines, "\n") * "\n")
+    end
+
+    @testset "half-years and file names" begin
+        @test EIA930.halves(2018, 2019) == [(2018, 2), (2019, 1), (2019, 2)]
+        @test EIA930.file_name(2019, 1) == "EIA930_SUBREGION_2019_Jan_Jun.csv"
+        @test_throws r"July 2018" EIA930.download(2017, 2017, "/nonexistent")
+        @test sort(collect(values(EIA930.SUBREGIONS))) == sort(EIA930.ZONES)
+        w = NYLoadModel.read_neighbor_weights()
+        @test Set(EIA930.ZONES) == Set(w.zone[startswith.(w.genx_zone, "PJM")])
+    end
+
+    @testset "screen" begin
+        x = [100.0, 101, 300, 102, 103, 1e9, 100, NaN, 1, 99, 98]
+        y = EIA930.screen(x)
+        @test isnan(y[3])                                   # 25% above both neighbors
+        @test isnan(y[6]) && isnan(y[9])                    # above 3 times, or below a third of, the median
+        @test y[[1, 2, 4, 5, 7, 10, 11]] == x[[1, 2, 4, 5, 7, 10, 11]] && isnan(y[8])
+        @test !any(isnan, EIA930.screen([100.0, 130, 160, 130, 100]))       # a rise over hours is kept
+    end
+
+    @testset "prepare: UTC hour beginning, the fall DST day, gaps and spikes" begin
+        dir = mktempdir()
+        # 4 November 2018: 05:00 and 06:00 UTC both end at 01:00 local time; 1 July 2018 comes before FIRST_HOUR
+        fall = DateTime(2018, 11, 4, 3) .+ Hour.(0:5)
+        write_eia930(joinpath(dir, EIA930.file_name(2018, 2)), [DateTime(2018, 7, 1, 4); fall];
+                     edits=Dict(("PS", 3) => "", ("AE", 4) => "0", ("CE", 5) => "1600"))
+        write_eia930(joinpath(dir, EIA930.file_name(2019, 1)), [DateTime(2019, 1, 15, 12)])
+        write_eia930(joinpath(dir, EIA930.file_name(2019, 2)), [DateTime(2019, 7, 15, 12)])
+        raw = EIA930.read_file(joinpath(dir, EIA930.file_name(2018, 2)))
+        @test nrow(raw) == 7 * 20 && Set(raw.zone) == Set(EIA930.ZONES)
+        @test raw.time[1] == DateTime(2018, 7, 1, 4)        # the hour ending at 05:00 UTC began at 04:00 UTC
+        load = EIA930.prepare(dir, 2018, 2019)
+        @test names(load) == ["time"; EIA930.ZONES]
+        @test first(load.time) == DateTime(2018, 11, 4, 3) && last(load.time) == DateTime(2019, 7, 15, 12)
+        k(c) = findfirst(==(c), sort(collect(keys(EIA930.SUBREGIONS))))
+        row(t) = findfirst(==(t), load.time)
+        r = row(DateTime(2018, 11, 4, 4))                   # the file's third hour
+        @test load.PSEG[r] ≈ 1000 + 10k("PS") + 3            # a blank, interpolated
+        @test load.AECO[r + 1] ≈ 1000 + 10k("AE") + 4        # 0 MW, interpolated
+        @test load.COMED[r + 2] ≈ 1000 + 10k("CE") + 5       # a one-hour spike, interpolated
+        @test load.DOM[r] == 1000 + 10k("DOM") + 3
+        @test count(isnan, Matrix(load[1:6, EIA930.ZONES])) == 0
+        @test load.DOM[row(DateTime(2019, 1, 15, 12))] == 1000 + 10k("DOM") + 1
+        @test all(isnan, Vector(load[end - 1, EIA930.ZONES]))   # hours between the files have no rows
+        bad = joinpath(dir, "bad.csv")
+        write(bad, "<!doctype html>\n<html></html>\n")
+        @test_throws r"not an EIA-930 data file" EIA930.read_file(bad)
+        write_eia930(bad, fall[1:1]; edits=Dict())
+        write(bad, read(bad, String) * "PJM,01/01/2000,1,OVEC,7,01/01/2000 1:00:00 AM,$(utc_end(fall[1]))\n")
+        @test_throws r"OVEC" EIA930.read_file(bad)
     end
 end
 

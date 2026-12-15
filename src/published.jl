@@ -7,9 +7,10 @@ const ARTIFACTS_TOML = joinpath(dirname(@__DIR__), "Artifacts.toml")
 
 Folder of the published artifact `name`, downloading it from ny-load-model's GitHub release on first use. The names
 are the entries of the package's `Artifacts.toml`: `ny_networks` and `neighbor_networks` (the networks, as
-`load_model` reads them), `ny_load_historical` (New York's series for TGW's historical weather years) and
-`neighbor_load_<experiment>` (the neighbors' series for one TGW experiment, for example
-`neighbor_load_rcp85hotter_2060_2099`). Each folder's NOTICE.md gives its sources, their terms and the commit and
+`load_model` reads them; `neighbor_networks` also holds PJM_East's share, `pjm_share.json`, which `load_share` reads),
+`ny_load_historical` (New York's series for TGW's historical weather years) and `neighbor_load_<experiment>` (the
+neighbors' series for one TGW experiment, for example `neighbor_load_rcp85hotter_2060_2099`, with PJM split between
+PJM_East and PJM_Rest). Each folder's NOTICE.md gives its sources, their terms and the commit and
 settings that produced it.
 """
 function published_path(name::AbstractString)
