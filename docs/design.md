@@ -756,6 +756,28 @@ of about 6.7 million vehicles at 25 miles a day on average. Capping the ev level
 the baseline, with the baseline's hourly shape (a baseline level of 1.111), and lower New York's coincident peak in 2012
 weather by 2.1 GW (41,691 against 43,768 MW).
 
+### Neighbors' EV load from EFS
+
+The neighbors' networks predict each region's load at its 2019 level, without the growth in EV charging that New
+York's EV component adds. `neighbor_ev` and `write_neighbor_ev` write that growth as a series of its own,
+`neighbor_ev_<year>.csv`, beside `neighbor_load_<year>.csv` (decision of 2026-12-15). Kept apart, the EV load is not
+multiplied by the monthly load factors that ACORN applies to the neighbors' load, which stand for the growth of the
+buildings' load.
+- A region's EV load is EFS's increase in light-duty-vehicle load from 2018 to the model year, summed over the
+  region's states, in MW, the same in every weather year. The states are genx-tools' `EFS_STATES`; EFS has no rows for
+  the District of Columbia.
+- EFS's hours are each state's local standard time in 2012 weather: 8,760 hours from Sunday 1 January to 30 December
+  2012, with 29 February. Its commercial load keeps its weekly pattern through February without a break. Each state's
+  hours are moved to UTC by its offset (Illinois Central, the other states Eastern), and each day of ACORN's 2019
+  calendar takes an EFS day of the same weekday within a week of it (`efs_hours`), since EFS's charging differs
+  between weekdays and weekends.
+- IESO, outside EFS, takes New York's EV load per unit of load: New York's increase in each hour divided by New
+  York's mean EFS load in 2018 (0.178 of it in a year, in High electrification, Moderate technology, 2040), times
+  IESO's mean load in the weather year. This is an assumption, as is New York's hourly shape for Ontario.
+
+In that scenario and the 2012 weather year, the series add 26.7 TWh to ISONE (23% of its network's load), 32.0 TWh to
+PJM_East (16%), 101.5 TWh to PJM_Rest (17%) and 23.8 TWh to IESO (18%).
+
 ## Open items
 
 1. EV load. The Julia package has acorn-julia's EV model ("EV charging load"); the Python version's `ev.py` is
