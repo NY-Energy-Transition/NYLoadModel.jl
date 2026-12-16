@@ -437,7 +437,9 @@ julia --project=. -m NYLoadModel build --temperature zonal_T2C_historical_1980_2
 For series at full adoption (`--resstock-level 1 --comstock-level 1`), `levels` writes the run's `load_scaling`.
 Levels from a target or relative to EFS need one EFS scenario's New York profiles. `download-efs` saves the
 scenario's zip (about 300 MB) in `--dir` and writes New York's rows beside it, as `efs_high_moderate_ny.csv` for
-the command below:
+the command below. `--state` takes other states' postal codes as well, separated by commas (`--state NY,NJ,PA`), and
+writes each state's file in one pass through the zip; EFS covers the 48 contiguous states, without the District of
+Columbia:
 
 ```
 julia --project=. -m NYLoadModel download-efs --electrification High --technology Moderate --dir data/efs

@@ -1,5 +1,6 @@
 using CSV
 using JSON
+using ZipArchives: ZipWriter, zip_writefile
 
 const L = NYLoadModel
 
@@ -139,6 +140,36 @@ growth(; total=200.0, base_total=180.0, res=10.0, com=2.0, ev=8.0) =
 
         CSV.write(path, rows[rows.LocalHourID .!= 5, :])
         @test_throws ArgumentError L.read_efs(path)
+    end
+
+    @testset "EFS rows of several states in one pass" begin
+        dir = mktempdir()
+        zip = joinpath(dir, L.efs_zip_name("High", "Moderate"))
+        header = "\"Electrification\",\"TechnologyAdvancement\",\"Year\",\"LocalHourID\",\"State\",\"Sector\"," *
+                 "\"Subsector\",\"LoadMW\"\n"
+        line(st, h, mw) = "\"High\",\"Moderate\",2018,$h,\"$st\",\"Commercial\",\"water heating\",$mw\n"
+        body = join(line(st, h, 10h + k) for h in 1:2 for (k, st) in enumerate(("NY", "NJ", "DC", "PA")))
+        ZipWriter(w -> zip_writefile(w, "EFSLoadProfile_High_Moderate.csv", Vector{UInt8}(header * body)), zip)
+        outs = Dict(s => joinpath(dir, "out", "$s.csv") for s in ("NJ", "DC"))
+        @test L.extract_efs_states(zip, outs) == outs
+        @test read(outs["NJ"], String) == "Year,LocalHourID,Sector,Subsector,LoadMW\n" *
+              "2018,1,Commercial,water heating,12\n2018,2,Commercial,water heating,22\n"
+        @test readlines(outs["DC"])[2:end] ==
+              ["2018,1,Commercial,water heating,13", "2018,2,Commercial,water heating,23"]
+        ny = L.extract_efs_state(zip, "NY", joinpath(dir, "ny.csv"))
+        @test ny == joinpath(dir, "ny.csv") && readlines(ny)[3] == "2018,2,Commercial,water heating,21"
+        # a state with no rows: an error, and no file
+        bad = Dict("PA" => joinpath(dir, "pa.csv"), "VT" => joinpath(dir, "vt.csv"))
+        @test_throws ErrorException L.extract_efs_states(zip, bad)
+        @test !any(isfile, values(bad)) && !any(p -> isfile(p * ".part"), values(bad))
+        # download_efs returns the states' files, and downloads nothing when every file exists
+        paths = Dict(s => joinpath(dir, L.efs_state_name("High", "Moderate", s)) for s in ("NY", "PA"))
+        L.extract_efs_states(zip, paths)
+        rm(zip)
+        @test L.download_efs("High", "Moderate", dir; state=["NY", "PA"], verbose=false) == paths
+        @test readlines(paths["PA"])[2] == "2018,1,Commercial,water heating,14"
+        @test L.download_efs("High", "Moderate", dir; state="PA", verbose=false) == paths["PA"]
+        @test L.download_efs("High", "Moderate", dir; state=["PA", "NY"], verbose=false) == paths
     end
 
     @testset "levels as load_scaling JSON" begin

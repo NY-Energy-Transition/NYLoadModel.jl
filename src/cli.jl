@@ -101,8 +101,8 @@ function cli_settings(; testing::Bool=false)
             help = "electrification levels that meet target annual increments"
             action = :command
         "download-efs"
-            help = "download one scenario of NREL's Electrification Futures Study load profiles and keep one " *
-                   "state's rows"
+            help = "download one scenario of NREL's Electrification Futures Study load profiles and keep the rows " *
+                   "of one or more states"
             action = :command
         "levels"
             help = "ACORN's load_scaling levels (base, res, com, ev): from a target load series (--target), or " *
@@ -248,9 +248,10 @@ function cli_settings(; testing::Bool=false)
             help = "Slow, Moderate or Rapid"
         "--state"
             default = "NY"
+            help = "a state's postal code, or several separated by commas (written in one pass through the zip)"
         "--dir"
             required = true
-            help = "where the zip and the state's rows are written"
+            help = "where the zip and the states' rows are written"
     end
     @add_arg_table! s["levels"] begin
         "--target"
@@ -514,8 +515,9 @@ function run_command(args::AbstractVector{<:AbstractString}; testing::Bool=false
              summary=false, eltypes=false)
         println()
     elseif cmd == "download-efs"
-        path = download_efs(a["electrification"], a["technology"], a["dir"]; state=a["state"])
-        println("wrote $path")
+        states = String.(strip.(split(a["state"], ",")))
+        paths = download_efs(a["electrification"], a["technology"], a["dir"]; state=states)
+        foreach(s -> println("wrote $(paths[s])"), states)
     elseif cmd == "levels"
         run_levels(a)
     elseif cmd == "ev-profiles"
