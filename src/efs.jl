@@ -154,3 +154,134 @@ function efs_growth(efs::AbstractDataFrame, year::Integer; base_year::Integer=EF
     return (total=efs_energy(efs, year), base_total=efs_energy(efs, base_year), increase=increase, year=year,
             base_year=base_year)
 end
+
+# The neighbors' EV load from EFS: the increase in each state's light-duty-vehicle load from 2018 to a model year,
+# summed over a region's states, as an hourly series on ACORN's calendar. EFS's hours are each state's local standard
+# time in 2012: 8,760 hours from Sunday 1 January to 30 December, 29 February included (the weekday pattern of its
+# commercial load runs through February without a break).
+
+"""Hours from UTC of each state's local standard time, in which EFS's LocalHourID counts: the states of New York's
+neighbor regions and New York itself. Illinois is on Central time, the others on Eastern."""
+const EFS_UTC_OFFSET = merge(Dict(s => -5 for s in ("NY", "CT", "MA", "ME", "NH", "RI", "VT", "NJ", "DE", "MD", "DC",
+                                                   "PA", "OH", "WV", "VA")), Dict("IL" => -6))
+
+"""
+    efs_hours(offset; calendar_year=SIENNA_YEAR)
+
+For each of `calendar_year`'s standard hours (UTC), the EFS hour (LocalHourID) of the same local standard time, for a
+state `offset` hours from UTC, on an EFS day of the same weekday. Day d of the calendar year (counting from 0) takes
+EFS's day d + s, where s (0 to 6) is the number of days from 1 January 2012 to the first day of 2012 with the weekday
+of the calendar year's 1 January; past 30 December 2012, it takes the day a week earlier. The local hours before 1
+January and after 31 December wrap around the year, as the other series do.
+"""
+function efs_hours(offset::Integer; calendar_year::Integer=SIENNA_YEAR)
+    isleapyear(calendar_year) &&
+        throw(ArgumentError("$calendar_year is a leap year, whose standard hours skip a day of the week"))
+    shift = mod(dayofweek(Date(calendar_year, 1, 1)) - dayofweek(Date(EFS_WEATHER_YEAR, 1, 1)), 7)
+    hours = Vector{Int}(undef, 8760)
+    for k in 1:8760
+        d, h = divrem(mod(k - 1 + offset, 8760), 24)        # the local hour's day and hour in the calendar year
+        e = d + shift
+        e >= 365 && (e -= 7)                                # EFS ends on 30 December 2012, day 364
+        hours[k] = 24e + h + 1
+    end
+    return hours
+end
+
+"""
+    efs_ev_increase(efs, year; base_year=EFS_BASE_YEAR)
+
+One state's EFS light-duty-vehicle load (`EFS_END_USES`' ev) in `year` less that in `base_year`, in MW, by EFS hour
+(LocalHourID 1 to 8,760). `efs` is the state's profiles (`read_efs`).
+"""
+function efs_ev_increase(efs::AbstractDataFrame, year::Integer; base_year::Integer=EFS_BASE_YEAR)
+    for y in (year, base_year)
+        any(==(y), efs.Year) || throw(ArgumentError("EFS has no year $y; it has $(sort(unique(efs.Year)))"))
+    end
+    ev = Set(EFS_END_USES["ev"])
+    out = zeros(8760)
+    for r in eachrow(efs)
+        (r.Sector, r.Subsector) in ev || continue
+        r.Year == year && (out[r.LocalHourID] += r.LoadMW)
+        r.Year == base_year && (out[r.LocalHourID] -= r.LoadMW)
+    end
+    return out
+end
+
+"""
+    neighbor_ev(efs, states, year; base_year=EFS_BASE_YEAR, pinned=String[], calendar_year=SIENNA_YEAR)
+
+The neighbor regions' EV load from EFS, hourly in MW on `calendar_year`'s standard hours (UTC). For each region of
+`states` (pairs of a region and its states' postal codes), the increase in EFS's light-duty-vehicle load from
+`base_year` to `year` (`efs_ev_increase`), summed over its states, each state's hours placed by its UTC offset
+(`EFS_UTC_OFFSET`) and EFS's days matched by weekday (`efs_hours`). `efs` maps each state, New York included, to its
+profiles: a table from `read_efs`, or the path of a file from `download_efs`.
+
+Each region in `pinned` (such as IESO, which EFS does not cover) takes New York's EV load per unit of New York's load:
+New York's increase in each hour divided by New York's mean EFS load in `base_year`, which `write_neighbor_ev`
+multiplies by the region's mean load.
+
+Returns `mw` (a table: `datetime`, then one column per region of `states`) and `per_unit` (`datetime`, then one
+column per region of `pinned`).
+"""
+function neighbor_ev(efs::AbstractDict, states, year::Integer; base_year::Integer=EFS_BASE_YEAR,
+                     pinned=String[], calendar_year::Integer=SIENNA_YEAR)
+    profiles(s) = (haskey(efs, s) || throw(ArgumentError("no EFS profiles for state $s"));
+                   efs[s] isa AbstractString ? read_efs(efs[s]) : efs[s])
+    function utc_increase(s, p)
+        haskey(EFS_UTC_OFFSET, s) || throw(ArgumentError("no UTC offset for state $s (EFS_UTC_OFFSET)"))
+        return efs_ev_increase(p, year; base_year)[efs_hours(EFS_UTC_OFFSET[s]; calendar_year)]
+    end
+    times = standard_hours(calendar_year)
+    mw = DataFrame("datetime" => times)
+    for (region, sts) in states
+        mw[!, region] = sum(utc_increase(s, profiles(s)) for s in sts)
+    end
+    per_unit = DataFrame("datetime" => times)
+    if !isempty(pinned)
+        ny = profiles("NY")
+        base_mean = efs_energy(ny, base_year) * 1e6 / 8760               # MW
+        unit = utc_increase("NY", ny) ./ base_mean
+        for region in pinned
+            per_unit[!, region] = copy(unit)
+        end
+    end
+    return (mw=mw, per_unit=per_unit)
+end
+
+"""
+    write_neighbor_ev(ev, load_dir, years, out_dir; verbose=true)
+
+Write <out_dir>/neighbor_ev_<y>.csv for each weather year `y` in `years`: `datetime` (the 2019 calendar, as in
+neighbor_load_<y>.csv), then each column of <load_dir>/neighbor_load_<y>.csv, in its order, with the region's EV load
+in MW. `ev` is from `neighbor_ev`: a region of `ev.mw` takes that column, the same in every year; a region of
+`ev.per_unit` takes that column times the region's mean load in neighbor_load_<y>.csv. Also writes
+<out_dir>/neighbor_ev_summary.csv with each year's and region's annual energy (TWh) and peak (MW), which it returns.
+"""
+function write_neighbor_ev(ev, load_dir::AbstractString, years, out_dir::AbstractString; verbose::Bool=true)
+    rows = DataFrame(year=Int[], region=String[], twh=Float64[], peak_mw=Float64[])
+    mkpath(out_dir)
+    for y in years
+        path = joinpath(load_dir, "neighbor_load_$y.csv")
+        isfile(path) || throw(ArgumentError("no $path: write the neighbors' load first"))
+        load = CSV.read(path, DataFrame)
+        nrow(load) == 8760 || throw(ArgumentError("$path has $(nrow(load)) rows, not 8760"))
+        df = DataFrame("datetime" => ev.mw.datetime)
+        for r in names(load)
+            r == "datetime" && continue
+            if r in names(ev.mw)
+                df[!, r] = ev.mw[!, r]
+            elseif r in names(ev.per_unit)
+                df[!, r] = ev.per_unit[!, r] .* (sum(load[!, r]) / nrow(load))
+            else
+                throw(ArgumentError("$path: no EV load for $r (neither from EFS nor pinned to New York's)"))
+            end
+            push!(rows, (y, r, sum(df[!, r]) / 1e6, maximum(df[!, r])))
+        end
+        CSV.write(joinpath(out_dir, "neighbor_ev_$y.csv"), df; dateformat="yyyy-mm-dd HH:MM:SS")
+        verbose && println("$y: EV " * join(["$(r.region) $(round(r.twh; digits=1)) TWh"
+                                             for r in eachrow(rows) if r.year == y], ", "))
+    end
+    CSV.write(joinpath(out_dir, "neighbor_ev_summary.csv"), rows)
+    return rows
+end

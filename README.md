@@ -566,6 +566,12 @@ network's last training year (2019 with the commands above), so every weather ye
 `--network-year` sets another year. With `--years all`, the historical file gives weather years 1981-2019. The command
 also writes `neighbor_load_summary.csv`, with each year's annual energy (TWh) and peak (MW) by region.
 
+The networks hold no growth in EV charging. `neighbor_ev` gives each region's increase in EFS's light-duty-vehicle
+load from 2018 to a model year, summed over its states, hourly on ACORN's 2019 calendar; a region outside EFS (IESO)
+takes New York's increase per unit of load. `write_neighbor_ev` writes it as `neighbor_ev_<year>.csv` beside each
+`neighbor_load_<year>.csv`, with the same columns, and `neighbor_ev_summary.csv` (docs/design.md, "Neighbors' EV load
+from EFS").
+
 `python/scripts/compare_pjm_sources.py` trains PJM's network three ways, on the sum of Data Miner's 20 zones (2014-2019,
 and 2014 and 2016-2019) and on FERC Form 714's PJM total (2014 and 2016-2019), and writes each network's hourly
 predictions for every TGW experiment, with annual energy and peaks, to the folder it is given. Because it uses Data
