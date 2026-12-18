@@ -95,11 +95,12 @@ For the neighboring regions, `download-isone`, `download-ieso`, `download-ferc71
   "Neighboring regions' load data"). Without PJM's permission or a membership, the downloaded files, the networks
   trained on them and the series those networks predict therefore stay out of this repository and any archive.
 
-The Python version's cluster script `extract_tgw_cells.py` (tag `python-final`) reads the TGW simulations' own hourly
-files (`tgw_wrf_<scenario>_hourly_*.nc`). The table of grid cells it reads, `neighbor_weights.csv`, also holds the
-population weights with which `weather.zone_temperature` averages the cells into zone temperatures. It is built from the
-Census Bureau's 2010 centers of population by county (https://www2.census.gov/geo/docs/reference/cenpop2010/county/),
-EIA-861's 2019 service territories (https://www.eia.gov/electricity/data/eia861/), GeoNames' `cities15000` table
+`scripts/tgw/extract_tgw_cells.jl` reads the TGW simulations' own hourly files (`tgw_wrf_<scenario>_hourly_*.nc`). The
+table of grid cells it reads, `neighbor_weights.csv`, also holds the population weights with which
+`weather.zone_temperature` averages the cells into zone temperatures. The Python version's
+`python/scripts/make_neighbor_weights.py` (tag `python-final`) built the table from the Census Bureau's 2010 centers of
+population by county (https://www2.census.gov/geo/docs/reference/cenpop2010/county/), EIA-861's 2019 service
+territories (https://www.eia.gov/electricity/data/eia861/), GeoNames' `cities15000` table
 (https://download.geonames.org/export/dump/, CC BY 4.0) and the TGW grid's coordinates.
 
 The tables shipped in `src/data/` are listed with their sources in `src/data/PROVENANCE.md`.

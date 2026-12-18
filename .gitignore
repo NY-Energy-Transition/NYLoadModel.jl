@@ -1,7 +1,3 @@
-.venv/
-__pycache__/
-.pytest_cache/
-*.egg-info/
 # downloads, trained models and outputs stay out of the repository
 /data/
 /models/

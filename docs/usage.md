@@ -132,10 +132,26 @@ training years, and the date and Julia version. The Python version's `python/scr
 
 ## TGW temperatures at the neighbors' grid cells
 
-This package does not extract temperatures from TGW's hourly files. The Python version's cluster scripts (tag
-`python-final`, whose `docs/usage.md` describes them) write the temperatures at the neighbors' grid cells.
-`neighbor-temperature` averages that file into each zone's temperature, `T2_zones_<experiment>.parquet`, on which the
-neighbors' networks train (below).
+The neighbors' networks train on each zone's temperature, the population-weighted mean of TGW's hourly 2 m temperature
+at the grid cells in `src/data/neighbor_weights.csv` (`docs/data.md`). Two steps write it, where TGW's hourly files
+are:
+
+1. `scripts/tgw/extract_tgw_cells.jl` reads one experiment's weekly files and writes the temperature at each cell,
+   `T2_cells_<experiment>.parquet`. It has its own environment in `scripts/tgw/`, so that the package doesn't need a
+   netCDF library.
+2. `neighbor-temperature` averages that file into each zone's temperature, `T2_zones_<experiment>.parquet`.
+
+```
+julia +1.12 --project=scripts/tgw -e 'using Pkg; Pkg.instantiate()'
+julia +1.12 --project=scripts/tgw scripts/tgw/extract_tgw_cells.jl <TGW directory> historical_1980_2019 \
+    src/data/neighbor_weights.csv data/neighbors/tgw/T2_cells_historical_1980_2019.parquet
+julia +1.12 --project=. -m NYLoadModel neighbor-temperature \
+    --cells data/neighbors/tgw/T2_cells_historical_1980_2019.parquet \
+    --out data/neighbors/tgw/T2_zones_historical_1980_2019.parquet
+```
+
+`scripts/slurm/neighbor_temperature.sbatch` runs both steps for TGW's nine experiments as a SLURM array. On TGW's
+first historical week, the cell temperatures match those of the Python version (tag `python-final`) value for value.
 
 ## Neighboring regions
 
@@ -297,5 +313,6 @@ The comment or docstring at the top of each file describes what it does. The mod
 | `cli` | the command line, `julia --project=. -m NYLoadModel` |
 
 `docs/design.md` records the decisions behind the model, its tests against observed load, and the open items.
-`experiments/day_of_week/` holds the code and results of those tests. `scripts/holdout_baseline.jl` trains the baseline
-network without one year and scores it on that year's observed load.
+`experiments/day_of_week/` holds the results of those tests; the Python scripts that ran them are at the tag
+`python-final`. `scripts/holdout_baseline.jl` trains the baseline network without one year and scores it on that year's
+observed load. `scripts/tgw/` and `scripts/slurm/` extract the neighbors' temperatures from TGW.
