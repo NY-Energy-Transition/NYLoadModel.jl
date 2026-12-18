@@ -296,4 +296,5 @@ The comment or docstring at the top of each file describes what it does. The mod
 | `cli` | the command line, `julia --project=. -m NYLoadModel` |
 
 `docs/design.md` records the decisions behind the model, its tests against observed load, and the open items.
-`experiments/day_of_week/` holds the code and results of those tests.
+`experiments/day_of_week/` holds the code and results of those tests. `scripts/holdout_baseline.jl` trains the baseline
+network without one year and scores it on that year's observed load.

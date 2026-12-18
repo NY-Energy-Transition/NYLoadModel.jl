@@ -98,7 +98,8 @@ each weather year that the temperature file covers in full, each seed's network 
 (each seed of a building model calibrated on its own). The script prints each seed's means over the years, the number of
 years in which the two models' means over seeds differ by less than the range of the Python seeds, and Welch's t for the
 difference between the languages in the seeds' means. `holdout_baseline.jl` trains the baseline without one year and
-scores it on that year, as `python/scripts/smoke_baseline.py` does in Python.
+scores it on that year, as `python/scripts/smoke_baseline.py` does in Python; this repository has a copy,
+`scripts/holdout_baseline.jl`.
 
 ```
 uv run --project python test/parity/write_optimizer_python.py <file>
