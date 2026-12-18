@@ -492,7 +492,7 @@ too much. Each cell gives R², mean absolute percentage error and bias of the me
 
 ISO-NE's network in releases data-2026-12-13 and data-2026-12-14, the eight-zone network below, was trained on the sum
 of ISO-NE's eight load zones for 2004-2019. Trained and scored on that sum in the same tests, it gave 0.969, 2.65%,
-+0.44% for 2016 and 0.944, 3.38%, +1.63% for 2019.
++0.44% for 2016 and 0.944, 3.38%, +1.63% for 2019. It was withdrawn from both releases on 18 December 2026.
 
 In the same 2019 test, New York's baseline, trained on airport temperatures, had a bias of +0.89% ("Tests of the
 baseline network against observed load"); in the 2016 test on TGW temperatures its error was 2.22% and its bias
@@ -937,9 +937,9 @@ PJM_East (16%), 101.5 TWh to PJM_Rest (17%) and 23.8 TWh to IESO (18%).
    PJM's and IESO's networks were trained on 2026-12-13 and ISO-NE's on 2026-12-18 ("Neighboring regions' networks").
    PJM is split by B2, one of the splits compared in "Splitting PJM between PJM_East and PJM_Rest": the PJM network's
    total times PJM_East's share with the cooling term. It uses only EIA-930's subregion files, TGW's temperatures and
-   the PJM network, and no Data Miner data, so its PJM_East and PJM_Rest series can be shared; release data-2026-12-14
-   holds the share and the series. Its ISO-NE series come from the eight-zone network ("Neighboring regions'
-   networks"). Still open: publishing the FERC network of ISO-NE and its series, and the scaling to GenX's demand.
+   the PJM network, and no Data Miner data, so its PJM_East and PJM_Rest series can be shared; release data-2026-12-18
+   holds the share and the series, with ISO-NE's series from the FERC network ("Neighboring regions' networks").
+   Still open: the scaling to GenX's demand.
 9. EV clock time. EVI-Pro Lite's profiles are in local time, and drivers' schedules follow clock time, which moves to
    daylight saving time from March to November. The model uses standard time all year, just as the building networks
    read NREL's timestamps as standard time, so from March to November its charging runs an hour late on the clock.
