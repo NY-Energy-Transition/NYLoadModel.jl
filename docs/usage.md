@@ -146,8 +146,9 @@ Ontario, or PJM's 20 transmission zones) in a `T2_zones_<experiment>.parquet` fi
 in Eastern time, with the US federal holidays for ISO-NE and PJM and Ontario's holidays for IESO. The load file is the
 output of `download-isone` for ISO-NE (its eight load zones, which `train-region` sums), `download-ieso --kind
 ontario` for IESO (Ontario Demand) or `download-ferc714` for PJM (PJM's total from FERC Form 714). The Julia
-`download-isone` skips the `.xls` workbooks of 2003-2016, so ISO-NE's file for 2003-2019 comes from the Python version
-(the first command below, run in a checkout of the tag python-final). By default ISO-NE's network trains on 2004-2019
+`download-isone` reads only the `.xlsx` workbooks of 2017-2019. Reading ISO-NE's workbooks of 2003-2016, in the old
+`.xls` format, needs the Python version at the tag `python-final`, so ISO-NE's file for 2003-2019 comes from that version
+(the first command below, run in a checkout of the tag). By default ISO-NE's network trains on 2004-2019
 and IESO's on 2003-2019, the full calendar years in which all of the region's zones have load. PJM's trains on 2014
 and 2016-2019, FERC Form 714's full years after EKPC joined PJM in June 2013 without 2015, whose monthly totals are
 too low (`docs/design.md`, "Neighboring regions' load data" and open item 8).
@@ -206,7 +207,7 @@ The GenX case divides PJM into PJM_East (transmission zones AECO, BGE, DPL, JCPL
 PJM_Rest (the other 12). EIA-930's subregion files give PJM's hourly load by transmission zone from 18 September 2018,
 and TGW's historical temperatures end in 2019, so the two overlap for 15.5 months. The package gives each region its
 load in two ways, compared in `docs/design.md` ("Splitting PJM between PJM_East and PJM_Rest"); the first, with the
-cooling term, was chosen on 2026-12-14:
+cooling term, is the one the released series use:
 - `pjm-share` fits PJM_East's share of PJM's load on the subregion files, with a value for each month, Eastern hour
   and day type and, with `--temperature`, a temperature term: `--term cooling` (the default) for PJM_East's and
   PJM_Rest's cooling degrees above `--cooling-base` (default 18 °C), with one coefficient each for the whole year, or

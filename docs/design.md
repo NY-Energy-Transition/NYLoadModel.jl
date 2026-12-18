@@ -7,7 +7,7 @@ Terms used below:
   PowerGenome, which takes demand from the EFS scenarios.
 - IPM regions: the regions of EPA's Integrated Planning Model, from which PowerGenome builds its model regions.
 - OEDI: NREL's Open Energy Data Initiative, which hosts the ResStock and ComStock data. NOAA ISD-Lite: hourly
-  weather-station observations. Hopper: the lab's computing cluster.
+  weather-station observations.
 - HDD and CDD: heating and cooling degree days, a day's mean temperature below or above 18 °C.
 
 ## Differences from acorn-julia's load model
@@ -63,34 +63,30 @@ listed below; later sections of this page give the evidence and mark the choices
 
 ## Decisions
 
-ACORN.jl was named sienna_ny until 2026-12-13; the dated decisions below use that name. Decisions Vivek made, with
-dates:
-- Day of week in the baseline network (2026-12-08). acorn-julia's baseline network computes the day of week but does
+This section uses ACORN.jl's former name, sienna_ny. The decisions behind the model are:
+- Day of week in the baseline network. acorn-julia's baseline network computes the day of week but does
   not use it. The network of Doering, Anderson and Steinschneider (2023, Oxford Open Energy 2, oiad003,
   doi:10.1093/ooenergy/oiad003), which Liu et al. (2025) also used, takes day of week as an input.
-- Zonal temperature in the building networks (2026-12-08), instead of the statewide mean. Temperature at each bus
+- Zonal temperature in the building networks, instead of the statewide mean. Temperature at each bus
   would need bus coordinates; zonal temperature does not, and sienna_ny's load series are zonal.
-- Electrification scenarios vary the level and pace of electrification, not the technology (2026-12-08): "specific
-  technologies aren't critical, and these can be coarse. We might change that in the future but not yet." One
-  representative upgrade per sector supplies the hourly shape and temperature response, and the level supplies the
-  size; a faster pace is a higher level reached by the model year. The choice of upgrade remains as a coarse second
-  setting. Liu et al. (2025, Energy 335, 137937, doi:10.1016/j.energy.2025.137937, section 2.3) also chose their
-  building and EV electrification rates coarsely, from 0.7 (slower than expected) to 1.05 (slight
-  over-electrification): "The chosen range is somewhat arbitrary, as the primary aim is to understand the sensitivity
-  of the overall system reliability to the electrification rate."
-- The changes to the baseline network below, and this repository, which sienna_ny includes as a submodule
-  (2026-12-08).
-- Zone shares of the building load from NREL's county results, replacing those of sienna_ny's `test_run` configs
-  (2026-12-09).
-- Zonal load from NYISO's measurements rather than GenX's (2026-12-09): "I'd rather stick with NYISO's measured load
-  data than GenX's." GenX's zonal demand follows population (see "Comparison with the GenX case's demand").
-- Commercial electrification by heat pumps alone, ComStock upgrades 1 and 8 together, in place of upgrade 32
-  (2026-12-13; see "Commercial heat pumps").
-- Levels set to match GenX's energy rather than its peak (2026-12-13): "I'd rather match energy than peak (some peak
-  differences are okay and might be the difference between a planning series and a "real" series)."
+- Electrification scenarios vary the level and pace of electrification, not the technology, for now: the specific
+  technologies are not critical, and the scenarios can be coarse. One representative upgrade per sector supplies the
+  hourly shape and temperature response, and the level supplies the size; a faster pace is a higher level reached by the
+  model year. The choice of upgrade remains as a coarse second setting. Liu et al. (2025, Energy 335, 137937,
+  doi:10.1016/j.energy.2025.137937, section 2.3) also chose their building and EV electrification rates coarsely, from
+  0.7 (slower than expected) to 1.05 (slight over-electrification): "The chosen range is somewhat arbitrary, as the
+  primary aim is to understand the sensitivity of the overall system reliability to the electrification rate."
+- The changes to the baseline network below, and this repository, which sienna_ny includes as a submodule.
+- Zone shares of the building load from NREL's county results, replacing those of sienna_ny's `test_run` configs.
+- Zonal load from NYISO's measurements rather than GenX's, whose zonal demand follows population (see "Comparison with
+  the GenX case's demand").
+- Commercial electrification by heat pumps alone, ComStock upgrades 1 and 8 together, in place of upgrade 32 (see
+  "Commercial heat pumps").
+- Levels set to match GenX's energy rather than its peak: some differences in peak are acceptable, and may be the
+  difference between a planning series and a "real" one.
 - The EV model: acorn-julia's `04_EV_v2.ipynb`, evaluated by default at the mean temperature of each hour and the 23
   before it, with linear extrapolation beyond -20 and 40 °C; the notebook's hourly temperature and a clamp at the end
-  values are options (2026-12-14; see "EV charging load").
+  values are options (see "EV charging load").
 
 The baseline network built from those decisions has:
 - inputs: hour and day of year (UTC); each zone's temperature and its mean over the previous 24 hours; day of week
@@ -104,9 +100,8 @@ The baseline network built from those decisions has:
 The building networks have:
 - default upgrades ResStock 2024 release 2 upgrade 1 (ENERGY STAR air-source heat pump with electric backup) and
   ComStock 2024 release 1 upgrades 1 and 8 together (variable-speed heat pump rooftop units with electric backup, and
-  heat pump boilers with electric backup; "Commercial heat pumps" below). Until 2026-12-13 the ComStock default was
-  upgrade 32 (NREL's Package 5: the same heat pumps with economizer, demand-controlled ventilation and energy
-  recovery);
+  heat pump boilers with electric backup; "Commercial heat pumps" below). Before version 0.1.0, the ComStock default was
+  upgrade 32 (NREL's Package 5: the same heat pumps with economizer, demand-controlled ventilation and energy recovery);
 - a target equal to the electricity increase of the sector's upgrades over the baseline stock, summed over building
   types and upgrades: the load added at full adoption;
 - an electrification level for each sector, either built into the series, where it can differ by zone and
@@ -131,7 +126,7 @@ demand from 2012 load profiles, so the levels are calibrated in the 2012 weather
 share of New York's demand is close to its population share (see "Comparison with the GenX case's demand"), so
 zonal targets taken from it would split the added load by population rather than by where NREL's buildings add it.
 
-Choices made while building version 0.1 that Vivek has not reviewed:
+Choices made while building version 0.1 that have not been reviewed:
 - one network per sector, trained on the load summed over building types (acorn-julia has one per type), since all
   types in a sector share the same zone shares here;
 - the building networks are trained on a temperature weighted by each zone's share of the sector's added load, and
@@ -150,7 +145,7 @@ Choices made while building version 0.1 that Vivek has not reviewed:
 - zonal temperature from TGW is made by acorn-julia's `tgw_to_zones` (which needs salem and geopandas); this package
   reads its output and does not repeat the extraction.
 
-Choices in the EV model that Vivek has not reviewed:
+Choices in the EV model that have not been reviewed:
 - the charging curves are evaluated at New York standard time (UTC-5) all year, not at clock time, which moves to
   daylight saving time from March to November;
 - weekdays come from the 2019 calendar, as for the other components, and holidays count as the weekdays they fall on,
@@ -280,10 +275,9 @@ With the networks trained on TGW temperatures (2026-12-09), the same checks give
 
 ## Commercial heat pumps
 
-On 2026-12-13 Vivek chose heat pumps alone for commercial electrification, without the ventilation measures of
-upgrade 32. ComStock 2024 release 1 has no one upgrade that puts heat pumps, and nothing else, in both rooftop units
-and boiler systems, so the default is upgrades 1 and 8 together. Shares are by NREL's sample weights, with shares of
-floor area in parentheses:
+Commercial electrification is by heat pumps alone, without the ventilation measures of upgrade 32. ComStock 2024 release
+1 has no one upgrade that puts heat pumps, and nothing else, in both rooftop units and boiler systems, so the default is
+upgrades 1 and 8 together. Shares are by NREL's sample weights, with shares of floor area in parentheses:
 - upgrade 1, variable-speed heat pump rooftop units with electric backup, applies to buildings with packaged
   single-zone air conditioners and a gas or electric heating coil: 10,273 of the 19,566 NYISO sample buildings, 43%
   of the stock (28%);
@@ -376,15 +370,14 @@ The GenX case's neighbor zones are NENG_Rest (all of ISO-NE), PJM_East (IPM regi
   Time all year. Ontario Demand has no missing hours from May 2002 to 2019 and is 135.1 TWh in 2019. In 35 hours, all
   in 2016, every zone reads 0; 29 of them stay missing after interpolation. The zones' levels shift between Ottawa
   and East in 2013 and 2018, likely as load is reassigned between them.
-- PJM: `pjm.py` reads PJM's hourly metered load (`hrl_load_metered`) from the Data Miner API, with the subscription
-  key Vivek received on 2026-12-10. PJM's Data Miner API guide (version 15, 10 February 2026) says that "information
-  and data contained in Data Miner is for internal use only and redistribution of information and or data contained
-  in or derived from Data Miner is strictly prohibited without a PJM membership". Networks trained on PJM's load,
-  the series they predict and figures computed from it are derived from it. Data Miner is therefore used only inside
-  the lab, to check the public series below, and this repository, which is public, gives no figures computed from
-  it. Zones joined PJM at different times (ComEd 1 May 2004; AEP and Dayton 1 October 2004; Duquesne 1 January
-  2005; Dominion 1 May 2005; ATSI 1 June 2011; DEOK 1 January 2012; EKPC 1 June 2013, per the Independent Market
-  Monitor's 2019 State of the Market report, Appendix A).
+- PJM: `pjm.py` reads PJM's hourly metered load (`hrl_load_metered`) from the Data Miner API, with a subscription key.
+  PJM's Data Miner API guide (version 15, 10 February 2026) says that "information and data contained in Data Miner is
+  for internal use only and redistribution of information and or data contained in or derived from Data Miner is
+  strictly prohibited without a PJM membership". Networks trained on PJM's load, the series they predict and figures
+  computed from it are derived from it. Data Miner is therefore used only inside the lab, to check the public series
+  below, and this repository, which is public, gives no figures computed from it. Zones joined PJM at different times
+  (ComEd 1 May 2004; AEP and Dayton 1 October 2004; Duquesne 1 January 2005; Dominion 1 May 2005; ATSI 1 June 2011; DEOK
+  1 January 2012; EKPC 1 June 2013, per the Independent Market Monitor's 2019 State of the Market report, Appendix A).
 - PJM, Data Miner's data: `pjm.prepare` assigns rows to zones by load area, not by the feed's zone labels, and treats
   as missing the hours before APS and RECO joined PJM (1 April and 1 March 2002, per PJM's Load Forecast Report of
   January 2019) and ATSI's first hour.
@@ -425,17 +418,16 @@ The GenX case's neighbor zones are NENG_Rest (all of ISO-NE), PJM_East (IPM regi
   than PJM_East's: its mean was 67.6 GW in 2019 and 72.9 GW in 2025 (DOM's 11.7 and 15.4 GW, AEP's 14.7 and 16.1 GW),
   while PJM_East's stayed between 21.4 and 22.7 GW from 2019 to 2025. PJM_East's share of the two regions' energy, over
   the hours both have load, was 25.10% in 2019, 23.27% in 2025 and 22.81% in January to June 2026.
-- Temperature: each zone's temperature is the population-weighted mean of TGW's hourly 2 m temperature at the cells
-  in `neighbor_weights.csv` (`weather.zone_temperature`). Vivek (2026-12-09) chose county populations as weights.
-  Each US county's temperature is taken at the TGW cell nearest its 2010 center of population. ISO-NE defines its
-  three Massachusetts zones by town, and no county list for them was found, so each Massachusetts county is
-  assigned whole to one zone by the zones' names. PJM's transmission zones take the counties EIA-861 lists for
-  their distribution utilities; a county listed by two to four zones is assumed to have its people split evenly
-  among them. Ontario takes GeoNames' places of more than 15,000 people, since Statistics Canada's site returned a
-  security-check page to scripted downloads. The Python version's `python/scripts/make_neighbor_weights.py` (tag
-  `python-final`) gives the rules.
-- Vivek (2026-12-09) also decided that IESO is one zone, so its load is Ontario Demand, and that PJM_Rest takes day
-  of week and holidays in Eastern time, like the other neighbors, although ComEd is in Central time.
+- Temperature: each zone's temperature is the population-weighted mean of TGW's hourly 2 m temperature at the cells in
+  `neighbor_weights.csv` (`weather.zone_temperature`). In the US, the weights are county populations. Each US county's
+  temperature is taken at the TGW cell nearest its 2010 center of population. ISO-NE defines its three Massachusetts
+  zones by town, and no county list for them was found, so each Massachusetts county is assigned whole to one zone by
+  the zones' names. PJM's transmission zones take the counties EIA-861 lists for their distribution utilities; a county
+  listed by two to four zones is assumed to have its people split evenly among them. Ontario takes GeoNames' places of
+  more than 15,000 people, since Statistics Canada's site returned a security-check page to scripted downloads. The
+  Python version's `python/scripts/make_neighbor_weights.py` (tag `python-final`) gives the rules.
+- IESO is one zone, so its load is Ontario Demand. PJM_Rest takes day of week and holidays in Eastern time, like the
+  other neighbors, although ComEd is in Central time.
 
 ## Neighboring regions' networks
 
@@ -443,7 +435,7 @@ The GenX case's neighbor zones are NENG_Rest (all of ISO-NE), PJM_East (IPM regi
 region, as the Python version's `python/scripts/compare_pjm_sources.py` (tag `python-final`) built PJM's:
 - target: the region's total load, the sum of ISO-NE's eight load zones, Ontario Demand, or FERC Form 714's PJM total.
   ISO-NE's network predicts the total from one temperature, like PJM's, rather than predicting each of the eight zones
-  from its own temperature (chosen for the networks of 2026-12-13, not yet reviewed by Vivek);
+  from its own temperature (chosen for the networks of 2026-12-13 and not yet reviewed);
 - temperature: the population-weighted mean over the region's zones (`weather.region_temperature` of NENG_Rest, IESO
   and PJM), and its mean over the previous 24 hours;
 - calendar: hour and day of year in UTC; day of week and holidays in Eastern time (`America/Toronto` for IESO, whose
@@ -601,21 +593,20 @@ That day the PJM network's peak is 4.6% and 5.0% low, and PJM_East's share reach
 2018 to June 2026. For PJM's total, the PJM network has lower hourly and daily-peak errors than the sum of A's two
 networks in both tests (2.84% against 5.33% and 2.71% against 3.32% hourly), though the sum's bias is smaller.
 
-On 2026-12-14 Vivek asked for a temperature term in which heat in any month raises PJM_East's share, after B1 put
-PJM_East's October 2019 peak 11.0% low with one month left out. B1's term depends only on PJM_East's temperature minus
-PJM_Rest's, and its coefficient for April, May, October and November is +0.0004 per K, so B1's share hardly rises on a
-hot October day. B2's form was picked from 13 forms on these held-out errors; the forms had two to four coefficients and
-bases of 15, 18 or 21 °C. They took PJM_East's cooling and heating degrees alone, with PJM_East's temperature minus
-PJM_Rest's, or (at 18 °C only) with that difference and PJM_East's cooling degrees above 24 °C; or both regions' cooling
-degrees, with or without their heating degrees. The forms with both regions' cooling degrees above 21 °C had the
-smallest mean errors on PJM_East's 10 highest days, but larger hourly errors than B1's. Four forms had hourly errors no
-larger than B1's in both regions and both tests, all with both regions' cooling degrees. Of these, the two with a base
-of 18 °C had the smallest daily-peak errors in PJM_East and the smallest mean errors on its 10 highest days; the two
-with a base of 15 °C had similar or smaller monthly-peak errors but were 1.0 to 1.3 points further off on the 10 highest
-days. With and without heating degrees, the two 18 °C forms were within 0.2 points of each other on PJM_East's hourly,
-daily-peak, monthly-peak and 10-highest-day errors (their individual monthly peaks differed by up to 1.0 point), and the
-one with fewer coefficients was kept. Since B2's form was picked on the test months, its held-out errors are optimistic
-by an amount these tests cannot measure.
+B2's term was added because B1 put PJM_East's October 2019 peak 11.0% low with one month left out. B1's term depends
+only on PJM_East's temperature minus PJM_Rest's, and its coefficient for April, May, October and November is +0.0004 per
+K, so B1's share hardly rises on a hot October day. B2's form was picked from 13 forms on these held-out errors; the
+forms had two to four coefficients and bases of 15, 18 or 21 °C. They took PJM_East's cooling and heating degrees alone,
+with PJM_East's temperature minus PJM_Rest's, or (at 18 °C only) with that difference and PJM_East's cooling degrees
+above 24 °C; or both regions' cooling degrees, with or without their heating degrees. The forms with both regions'
+cooling degrees above 21 °C had the smallest mean errors on PJM_East's 10 highest days, but larger hourly errors than
+B1's. Four forms had hourly errors no larger than B1's in both regions and both tests, all with both regions' cooling
+degrees. Of these, the two with a base of 18 °C had the smallest daily-peak errors in PJM_East and the smallest mean
+errors on its 10 highest days; the two with a base of 15 °C had similar or smaller monthly-peak errors but were 1.0 to
+1.3 points further off on the 10 highest days. With and without heating degrees, the two 18 °C forms were within 0.2
+points of each other on PJM_East's hourly, daily-peak, monthly-peak and 10-highest-day errors (their individual monthly
+peaks differed by up to 1.0 point), and the one with fewer coefficients was kept. Since B2's form was picked on the test
+months, its held-out errors are optimistic by an amount these tests cannot measure.
 
 B's two regions sum to the PJM network's total in every hour. A's two networks are trained separately: over TGW's
 historical weather years 1981-2019, predicted as `region-series` predicts them, their sum is within 0.24% of the PJM
@@ -656,19 +647,19 @@ PJM_East hour is 47.5 °C (PJM_Rest 40.4 °C), the largest share B2 gives is 0.3
 0.321 (19:00 UTC on 22 July 2019), and 0.311 from B1. Over the historical run and the eight future experiments, B2's
 largest share is 0.333, in rcp85cooler_2060_2099.
 
-Decision: on 2026-12-14 Vivek chose B with B2's share, fitted on the complete half-years to June 2026 and taken at
-2019's level. In the comparison above, B2 has the smallest hourly and daily-peak errors in PJM_East of the four
-approaches, and in PJM_Rest they are within 0.01 points of B1's. It removes B1's October shortfall in PJM_East's peaks,
-and its highest held-out load in PJM_East is 44.0 GW against B1's 42.7 GW, with 43.95 GW observed. Its two regions sum
-to the PJM network's total, so PJM's energy and peaks stay those of the published PJM series, and the total's response
-to temperature is the PJM network's, learned from five years. Its weak points are PJM_East's bias (+1.57% and +0.84%,
-the largest of the four) and autumn monthly peaks (up to 5.8% high); PJM_Rest's summer peak, which it puts further below
-the observed peak than B1 does (highest held-out load 106.7 and 106.6 GW against 108.1 and 107.9 GW, with 109.32 GW
-observed); a temperature term fitted on 15.5 months; and held-out errors measured on the months its form was picked on,
-so they are optimistic (its hourly lead over B1 in PJM_East is 0.07 and 0.06 points). The share's level also changes the
-split: at 2025's level (`pjm-share --year 2025`) PJM_East's share is 23.3% rather than 25.1%, about 7% less energy for
-PJM_East. If the series are later scaled to GenX's demand region by region, the level changes only how each region's
-energy is spread over the hours.
+The package uses B with B2's share, fitted on the complete half-years to June 2026 and taken at 2019's level. In the
+comparison above, B2 has the smallest hourly and daily-peak errors in PJM_East of the four approaches, and in PJM_Rest
+they are within 0.01 points of B1's. It removes B1's October shortfall in PJM_East's peaks, and its highest held-out
+load in PJM_East is 44.0 GW against B1's 42.7 GW, with 43.95 GW observed. Its two regions sum to the PJM network's
+total, so PJM's energy and peaks stay those of the published PJM series, and the total's response to temperature is the
+PJM network's, learned from five years. Its weak points are PJM_East's bias (+1.57% and +0.84%, the largest of the four)
+and autumn monthly peaks (up to 5.8% high); PJM_Rest's summer peak, which it puts further below the observed peak than
+B1 does (highest held-out load 106.7 and 106.6 GW against 108.1 and 107.9 GW, with 109.32 GW observed); a temperature
+term fitted on 15.5 months; and held-out errors measured on the months its form was picked on, so they are optimistic
+(its hourly lead over B1 in PJM_East is 0.07 and 0.06 points). The share's level also changes the split: at 2025's level
+(`pjm-share --year 2025`) PJM_East's share is 23.3% rather than 25.1%, about 7% less energy for PJM_East. If the series
+are later scaled to GenX's demand region by region, the level changes only how each region's energy is spread over the
+hours.
 
 ## EV charging load
 
@@ -800,7 +791,7 @@ the hour is warmer than the day before it (2,774 MW at 17:00 EST, against 2,749 
 
 At an ev level of 1, the default series is for 3,000,000 vehicles: over 1982-2019 it has 10.89-11.14 TWh a year (3,680
 kWh per vehicle on average), a mean load of 1,260 MW and annual peaks of 3,277-3,509 MW. The ev level is a multiple of
-the series' fleet, so a level above 1 stands for a larger fleet; it has no upper limit (Vivek, 2026-12-14). The res and
+the series' fleet, so a level above 1 stands for a larger fleet; it has no upper limit. The res and
 com levels are shares of full adoption and at most 1 (`docs/usage.md`, "Electrification levels"). In the ACORN study of
 ny-energy-transition, the target is the New York demand of GenX's Current Policy case, and the split is EFS's High
 electrification, Moderate technology scenario in 2040. EFS's light-duty vehicles add 25.0 TWh in 2012 weather, or 24.3
@@ -813,7 +804,7 @@ York's coincident peak in 2012 weather by 2.1 GW (41,691 against 43,768 MW).
 
 The neighbors' networks predict each region's load at its 2019 level, without the growth in EV charging that New
 York's EV component adds. `neighbor_ev` and `write_neighbor_ev` write that growth as a series of its own,
-`neighbor_ev_<year>.csv`, beside `neighbor_load_<year>.csv` (decision of 2026-12-15). Kept apart, the EV load is not
+`neighbor_ev_<year>.csv`, beside `neighbor_load_<year>.csv`. Kept apart, the EV load is not
 multiplied by the monthly load factors that ACORN applies to the neighbors' load, which stand for the growth of the
 buildings' load.
 - A region's EV load is EFS's increase in light-duty-vehicle load from 2018 to the model year, summed over the
@@ -835,14 +826,14 @@ PJM_East (16%), 101.5 TWh to PJM_Rest (17%) and 23.8 TWh to IESO (18%).
 
 1. EV load. The Julia package has acorn-julia's EV model ("EV charging load"); the Python version's `ev.py` was
    only a placeholder. Still open: whether the curves should follow clock time, with daylight saving time (item 9).
-2. Levels. As of 2026-12-09, the `calibrate` command has not been run, and no level has been chosen for a run. Vivek
-   (2026-12-09) named two ways to set them. The current one varies the EV and HVAC levels, set in `load_scaling`,
-   until a portfolio just meets the reliability standard. The other matches GenX's electrification, which needs
-   targets: the EFS added energy for residential and commercial heating and cooling in New York as a whole (not by
-   zone, since GenX's zonal demand follows population), from the PowerGenome inputs of the v15 Current Policy case,
-   calibrated in the 2012 weather year. The EFS subsector data would also show which end uses make up the 27 TWh of
-   GenX's added demand that has no heating slope. Vivek (2026-12-13) prefers matching energy to matching peak; the
-   commercial comparison with EFS is in "Commercial heat pumps".
+2. Levels. As of 2026-12-09, the `calibrate` command has not been run, and no level has been chosen for a run. There are
+   two ways to set them. The current one varies the EV and HVAC levels, set in `load_scaling`, until a portfolio just
+   meets the reliability standard. The other matches GenX's electrification, which needs targets: the EFS added energy
+   for residential and commercial heating and cooling in New York as a whole (not by zone, since GenX's zonal demand
+   follows population), from the PowerGenome inputs of the v15 Current Policy case, calibrated in the 2012 weather year.
+   The EFS subsector data would also show which end uses make up the 27 TWh of GenX's added demand that has no heating
+   slope. When levels match GenX's electrification, they match energy rather than peak ("Decisions"); the commercial
+   comparison with EFS is in "Commercial heat pumps".
 3. Water heating is not modeled. ResStock upgrade 11 (heat pump with electric backup, light-touch envelope and full
    appliance electrification with efficiency) reports the hot-water electricity change as its own column, and could
    supply a third component with its own level.
@@ -862,36 +853,33 @@ PJM_East (16%), 101.5 TWh to PJM_Rest (17%) and 23.8 TWh to IESO (18%).
 7. Distributed solar. NYISO's historical load is metered at the transmission level, so it is likely net of
    behind-the-meter solar installed by 2019 (not yet checked against a NYISO source). ACORN also subtracts its
    distributed solar from load (`FULL_SIMULATION.jl`), so some of that solar may be counted twice.
-8. Neighbor load models. Vivek decided on 2026-12-10:
+8. Neighbor load models:
    - One baseline network each for NENG_Rest, IESO and PJM. A network drops any hour in which one of its zones is
      missing, so it trains on the full calendar years in which all its zones have load: NENG_Rest 2004-2019 and IESO
      2003-2019.
    - PJM's network models PJM's total load with one temperature, the population-weighted mean over all 20
      transmission zones (`weather.read_neighbor_weights("PJM")`), and day of week and holidays in Eastern time. It
-     "just need[s] to be a reasonable constraint on what happens in NY".
+     needs only to be a reasonable constraint on what happens in New York.
    - Gap filling stays as it is.
-   - No PJM membership, which the Data Miner API guide (p. 5) requires "for commercial purposes, including
-     publishing and making derivatives of the Data": it is "too expensive in perpetuity", since its fee recurs every
-     year.
+   - No PJM membership, which the Data Miner API guide (p. 5) requires "for commercial purposes, including publishing
+     and making derivatives of the Data": it is too expensive, since its fee recurs every year.
 
-   Decided by Vivek on 2026-12-13: the PJM network in this repository is to be trained on FERC Form 714's public series
-   (`src/ferc714.jl`) for 2014 and 2016-2019, the full years after EKPC joined in June 2013 except 2015. Neither the
-   network nor the total it predicts is derived from Data Miner, so PJM's terms do not restrict sharing them; PUDL's
-   license requires attribution. The decision followed a comparison, inside the lab, of networks trained on both
-   series over the historical period and TGW's projections (`python/scripts/compare_pjm_sources.py`, which Vivek
-   asked for on 2026-12-11; at the tag `python-final`).
-   Its outputs, like Data Miner's data, stay in the lab. Two other public sources of PJM's
-   load are shorter. EIA-930's PJM subregions are the same 20 transmission zones (codes AE, AEP, AP, ATSI, BC, CE, DAY,
-   DEOK, DOM, DPL, DUQ, EKPC, JC, ME, PE, PEP, PL, PN, PS and RECO in EIA930_Reference_Tables.xlsx), but start on 1 July
-   2018, 18 months before TGW's historical run ends, and have usable load only from 18 September 2018, 15.5 months
-   before it. EIA-930's PJM total starts in July 2015 and is about 2% higher than FERC's ("Neighboring regions' load
-   data").
+   The PJM network in this repository is trained on FERC Form 714's public series (`src/ferc714.jl`) for 2014 and
+   2016-2019, the full years after EKPC joined in June 2013 except 2015. Neither the network nor the total it predicts
+   is derived from Data Miner, so PJM's terms do not restrict sharing them; PUDL's license requires attribution. The
+   choice rests on a comparison, inside the lab, of networks trained on both series over the historical period and TGW's
+   projections (`python/scripts/compare_pjm_sources.py`, at the tag `python-final`). Its outputs, like Data Miner's
+   data, stay in the lab. Two other public sources of PJM's load are shorter. EIA-930's PJM subregions are the same 20
+   transmission zones (codes AE, AEP, AP, ATSI, BC, CE, DAY, DEOK, DOM, DPL, DUQ, EKPC, JC, ME, PE, PEP, PL, PN, PS and
+   RECO in EIA930_Reference_Tables.xlsx), but start on 1 July 2018, 18 months before TGW's historical run ends, and have
+   usable load only from 18 September 2018, 15.5 months before it. EIA-930's PJM total starts in July 2015 and is about
+   2% higher than FERC's ("Neighboring regions' load data").
 
-   The three networks were trained on 2026-12-13 ("Neighboring regions' networks"). On 2026-12-14 Vivek chose B2 from
-   the splits compared in "Splitting PJM between PJM_East and PJM_Rest": the PJM network's total times PJM_East's share
-   with the cooling term. It uses only EIA-930's subregion files, TGW's temperatures and the PJM network, and no Data
-   Miner data, so its PJM_East and PJM_Rest series can be shared; release data-2026-12-14 holds the share and the
-   series. Still open: the scaling to GenX's demand.
+   The three networks were trained on 2026-12-13 ("Neighboring regions' networks"). PJM is split by B2, one of the
+   splits compared in "Splitting PJM between PJM_East and PJM_Rest": the PJM network's total times PJM_East's share with
+   the cooling term. It uses only EIA-930's subregion files, TGW's temperatures and the PJM network, and no Data Miner
+   data, so its PJM_East and PJM_Rest series can be shared; release data-2026-12-14 holds the share and the series.
+   Still open: the scaling to GenX's demand.
 9. EV clock time. EVI-Pro Lite's profiles are in local time, and drivers' schedules follow clock time, which moves to
    daylight saving time from March to November. The model uses standard time all year, just as the building networks
    read NREL's timestamps as standard time, so from March to November its charging runs an hour late on the clock.
