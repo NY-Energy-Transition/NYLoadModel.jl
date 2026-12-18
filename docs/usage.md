@@ -250,15 +250,19 @@ TGW's historical weather years and on its future experiments (`compare`); its he
 
 ## Releases of the networks and series
 
-Release `data-2026-12-13`, which the ACORN runs of 13 December 2026 used, holds the same networks and the
-neighbors' series with PJM's total in one column, and no share. `data-2026-12-14` adds `pjm_share.json` to
-`neighbor_networks` and splits PJM in each `neighbor_load_<experiment>`; in every hour PJM_East and PJM_Rest sum to
-the PJM column of `data-2026-12-13`, and ISONE and IESO are unchanged. Its `ny_networks` and `ny_load_historical` are
-copies of `data-2026-12-13`'s tarballs, so that one release holds every artifact. Neither release has New York series
-for the future experiments, because New York's zone temperatures for those experiments had not been extracted. In
-both releases, ISO-NE's network was trained on the sum of ISO-NE's eight load zones from ISO-NE's own hourly data,
-which this package does not use (`docs/data.md`); `train-region` trains ISO-NE's network on ISO-NE's total from FERC
-Form 714.
+Release `data-2026-12-18`, which `Artifacts.toml` names, holds ISO-NE's network trained with `train-region` on
+ISO-NE's total from FERC Form 714 for 2006-2019, and the ISONE column of each `neighbor_load_<experiment>` is that
+network's prediction. PJM's and IESO's networks, `pjm_share.json` and the PJM_East, PJM_Rest and IESO columns are
+identical to those of `data-2026-12-14`, and `ny_networks` and `ny_load_historical` are copies of `data-2026-12-14`'s
+tarballs, so that one release holds every artifact.
+
+Release `data-2026-12-13`, which the ACORN runs of 13 December 2026 used, holds the neighbors' series with PJM's total
+in one column, and no share. `data-2026-12-14` adds `pjm_share.json` to `neighbor_networks` and splits PJM in each
+`neighbor_load_<experiment>`; in every hour PJM_East and PJM_Rest sum to the PJM column of `data-2026-12-13`, and
+ISONE and IESO are unchanged. Its `ny_networks` and `ny_load_historical` are copies of `data-2026-12-13`'s tarballs.
+In both releases, ISO-NE's network was trained on the sum of ISO-NE's eight load zones for 2004-2019, from ISO-NE's
+own hourly data, which this package does not use (`docs/data.md`). None of the three releases has New York series for
+the future experiments, because New York's zone temperatures for those experiments had not been extracted.
 
 To publish a new set, put each artifact's files and a NOTICE.md in a folder and run
 
