@@ -256,13 +256,15 @@ network's prediction. PJM's and IESO's networks, `pjm_share.json` and the PJM_Ea
 identical to those of `data-2026-12-14`, and `ny_networks` and `ny_load_historical` are copies of `data-2026-12-14`'s
 tarballs, so that one release holds every artifact.
 
-Release `data-2026-12-13`, which the ACORN runs of 13 December 2026 used, holds the neighbors' series with PJM's total
-in one column, and no share. `data-2026-12-14` adds `pjm_share.json` to `neighbor_networks` and splits PJM in each
-`neighbor_load_<experiment>`; in every hour PJM_East and PJM_Rest sum to the PJM column of `data-2026-12-13`, and
-ISONE and IESO are unchanged. Its `ny_networks` and `ny_load_historical` are copies of `data-2026-12-13`'s tarballs.
-In both releases, ISO-NE's network was trained on the sum of ISO-NE's eight load zones for 2004-2019, from ISO-NE's
-own hourly data, which this package does not use (`docs/data.md`). None of the three releases has New York series for
-the future experiments, because New York's zone temperatures for those experiments had not been extracted.
+Release `data-2026-12-13`, which the ACORN runs of 13 December 2026 used, held the neighbors' series with PJM's total in
+one column, and no share. `data-2026-12-14` added `pjm_share.json` to `neighbor_networks` and split PJM in each
+`neighbor_load_<experiment>`; in every hour PJM_East and PJM_Rest sum to the PJM column of `data-2026-12-13`, and ISONE
+and IESO were unchanged. Its `ny_networks` and `ny_load_historical` are copies of `data-2026-12-13`'s tarballs. In both
+releases, ISO-NE's network was trained on the sum of ISO-NE's eight load zones for 2004-2019, from the hourly data on
+ISO-NE's website, which this package does not use (`docs/data.md`). Their `neighbor_networks` and
+`neighbor_load_<experiment>` tarballs were withdrawn on 18 December 2026, because ISO-NE's website terms warn that
+"non-personal use may violate copyright". None of the three releases has New York series for the future experiments,
+because New York's zone temperatures for those experiments had not been extracted.
 
 To publish a new set, put each artifact's files and a NOTICE.md in a folder and run
 
