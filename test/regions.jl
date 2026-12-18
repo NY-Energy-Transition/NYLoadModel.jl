@@ -42,15 +42,16 @@ end
     loads = synthetic_region_loads(zt)
 
     @testset "total load and temperature" begin
-        isone = loads["ISONE"]
-        total = R.region_load(isone, "ISONE")
-        @test names(total) == ["time", "ISONE"]
-        @test total.ISONE ≈ vec(sum(Matrix(isone[!, R.REGIONS["ISONE"].load]); dims=2))
-        gap = copy(isone)
-        gap.CT[3] = NaN
-        @test isnan(R.region_load(gap, "ISONE").ISONE[3]) && !isnan(R.region_load(gap, "ISONE").ISONE[4])
-        @test_throws ArgumentError R.region_load(select(isone, Not("NEMA")), "ISONE")
-        @test_throws ArgumentError R.region_load(isone, "NYISO")
+        east = loads["PJM_East"]
+        total = R.region_load(east, "PJM_East")
+        @test names(total) == ["time", "PJM_East"]
+        @test total.PJM_East ≈ vec(sum(Matrix(east[!, R.REGIONS["PJM_East"].load]); dims=2))
+        gap = copy(east)
+        gap.BGE[3] = NaN
+        @test isnan(R.region_load(gap, "PJM_East").PJM_East[3]) && !isnan(R.region_load(gap, "PJM_East").PJM_East[4])
+        @test_throws ArgumentError R.region_load(select(east, Not("RECO")), "PJM_East")
+        @test_throws ArgumentError R.region_load(east, "NYISO")
+        @test R.region_load(loads["ISONE"], "ISONE").ISONE == loads["ISONE"].ISONE    # FERC Form 714's total
         @test R.region_load(loads["PJM"], "PJM").PJM == loads["PJM"].PJM
         t = R.region_temperature_of(zt, "ISONE")
         @test names(t) == ["time", "ISONE"]

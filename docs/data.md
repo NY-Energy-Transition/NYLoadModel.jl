@@ -69,20 +69,18 @@ or promote anyone who uses them. The zonal fleet, `src/data/ev_fleet.csv`, is th
 (`compute_zonal_fleet` in its `src/python/ev_model.py`, which is not in the public repository), as its notebook prints
 it.
 
-For the neighboring regions, `download-isone`, `download-ieso`, `download-ferc714`, `download-eia930` and
-`download-pjm` download historical load:
+For the neighboring regions, `download-ieso`, `download-ferc714`, `download-eia930` and `download-pjm` download
+historical load:
 
-- ISO New England's SMD hourly data, one workbook a year for 2003-2019, by load zone, from the paths listed in
-  `isone.py` under `https://www.iso-ne.com/static-assets/documents/`;
 - IESO's hourly demand reports, `https://reports-public.ieso.ca/public/Demand/PUB_Demand_<YYYY>.csv` (Ontario
   Demand, from 2002) and `https://reports-public.ieso.ca/public/DemandZonal/PUB_DemandZonal_<YYYY>.csv` (ten zones,
   from 2003). IESO's website terms of use (read 2026-12-09) license them for use and reproduction if each copy
   carries IESO's copyright notice and a reference to those terms;
-- PJM's hourly total load from FERC Form 714, as the Public Utility Data Liberation project (PUDL, Catalyst
-  Cooperative) publishes it: the table `out_ferc714__hourly_planning_area_demand` of PUDL release v2026.12.0,
+- PJM's and ISO-NE's hourly total load from FERC Form 714, as the Public Utility Data Liberation project (PUDL,
+  Catalyst Cooperative) publishes it: the table `out_ferc714__hourly_planning_area_demand` of PUDL release v2026.12.0,
   `https://s3.us-west-2.amazonaws.com/pudl.catalyst.coop/v2026.12.0/out_ferc714__hourly_planning_area_demand.parquet`
-  (161 MB), licensed under Creative Commons Attribution 4.0, which requires attribution. The PJM network is trained
-  on this series;
+  (161 MB), licensed under Creative Commons Attribution 4.0, which requires attribution. The PJM and ISO-NE networks
+  are trained on these series;
 - PJM's hourly demand by transmission zone from EIA's Form EIA-930 subregion files,
   `https://www.eia.gov/electricity/gridmonitor/sixMonthFiles/EIA930_SUBREGION_<year>_<Jan_Jun|Jul_Dec>.csv`, one file
   per half-year from July 2018 (downloaded 2026-12-14). EIA's data are in the public domain; cite them as "Source:
@@ -94,6 +92,12 @@ For the neighboring regions, `download-isone`, `download-ieso`, `download-ferc71
   forbid redistributing the data, or anything derived from it, without a PJM membership (`docs/design.md`,
   "Neighboring regions' load data"). Without PJM's permission or a membership, the downloaded files, the networks
   trained on them and the series those networks predict therefore stay out of this repository and any archive.
+
+ISO New England's own hourly data by load zone train no network and go into no series. ISO-NE's website terms
+(`https://www.iso-ne.com/legal-privacy`, read 2026-12-18) say that the site's content "is protected by copyright under
+United States laws" and that "Any duplication of the Content or non-personal use may violate copyright, trademark, and
+other laws." The sum of the eight zones was used only to check the hours and level of ISO-NE's FERC Form 714 series,
+and the docs give only summary figures from that check, such as correlations and percentage differences.
 
 `scripts/tgw/extract_tgw_cells.jl` reads the TGW simulations' own hourly files (`tgw_wrf_<scenario>_hourly_*.nc`). The
 table of grid cells it reads, `neighbor_weights.csv`, also holds the population weights with which

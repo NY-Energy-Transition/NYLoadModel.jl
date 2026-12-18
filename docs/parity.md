@@ -24,7 +24,9 @@ loads. The Julia modules are checked against the Python package. In the parity c
   `test/parity/`);
 - from the same raw files (NYISO 2002-2019, ISO-NE 2017-2019, IESO's Ontario and zonal reports and the FERC 714
   table), each reader gives the same hours and missing hours as Python's, and loads that differ by less than 1e-12 MW.
-  The PJM reader was checked the same way, inside the lab, on PJM's Data Miner files;
+  The PJM reader was checked the same way, inside the lab, on PJM's Data Miner files. The ISO-NE workbook reader has
+  since been removed. The FERC 714 reader's handling of ISO-NE's rows was written after these checks and has no Python
+  counterpart;
 - from NREL's files for ResStock upgrade 1 and ComStock upgrades 31 and 32, the hourly increases differ from Python's
   by less than 1e-10 MW and the county tables by less than 1e-8 MWh;
 - with the exported networks of the baseline, ResStock upgrade 1 and ComStock upgrade 32 models, the build writes
