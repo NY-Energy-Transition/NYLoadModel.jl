@@ -19,6 +19,9 @@ loads. The Julia modules are checked against the Python package. In the parity c
 - holiday dates are identical from 1950 to 2150;
 - on synthetic temperature series, gap filling, previous-24-hour means and zone and region temperatures differ from
   Python's by less than 1e-14 °C;
+- on TGW's first historical week, `scripts/tgw/extract_tgw_cells.jl` writes the same cells, hours and values as the
+  Python version's extraction script (a direct comparison of the two output files, not one of the scripts in
+  `test/parity/`);
 - from the same raw files (NYISO 2002-2019, ISO-NE 2017-2019, IESO's Ontario and zonal reports and the FERC 714
   table), each reader gives the same hours and missing hours as Python's, and loads that differ by less than 1e-12 MW.
   The PJM reader was checked the same way, inside the lab, on PJM's Data Miner files;

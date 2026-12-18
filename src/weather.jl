@@ -5,10 +5,10 @@
 # and whose 01_baseline notebook writes one file per TGW experiment, `zonal_T2C_<experiment>.csv` (columns: zone, time
 # in UTC, T2C in degrees C). This package reads those files; extracting them from TGW stays in acorn-julia.
 #
-# For the neighboring regions, the Python version's extract_tgw_cells.py (tag python-final) extracts TGW's temperature
-# at the grid cells in the packaged table `neighbor_weights.csv`, and `zone_temperature` averages them into each load
-# zone's temperature with the table's population weights. PJM's network models PJM's total load, so its temperature
-# is the population-weighted mean over all 20 transmission zones (`read_neighbor_weights("PJM")`).
+# For the neighboring regions, scripts/tgw/extract_tgw_cells.jl extracts TGW's temperature at the grid cells in the
+# packaged table `neighbor_weights.csv`, and `zone_temperature` averages them into each load zone's temperature with
+# the table's population weights. PJM's network models PJM's total load, so its temperature is the population-weighted
+# mean over all 20 transmission zones (`read_neighbor_weights("PJM")`).
 #
 # A time series is a DataFrame whose first column, `time`, holds UTC `DateTime`s, one row per hour.
 
@@ -228,9 +228,8 @@ cell_name(x, y) = "x$(x)_y$(y)"
 
 Each zone's temperature: the mean of the temperatures at the cells of the zone's rows in `weights`, weighted by their
 `weight` column (rows that share a cell add their weights). `cells` has a `time` column and one column per cell,
-named `x<x>_y<y>` (the output of the Python version's extract_tgw_cells.py, tag python-final); `weights` has columns
-zone, x, y and weight (`read_neighbor_weights`). Returns `time` and one column per zone, in the order the zones first
-appear in `weights`.
+named `x<x>_y<y>` (the output of scripts/tgw/extract_tgw_cells.jl); `weights` has columns zone, x, y and weight
+(`read_neighbor_weights`). Returns `time` and one column per zone, in the order the zones first appear in `weights`.
 """
 function zone_temperature(cells::AbstractDataFrame, weights::AbstractDataFrame)
     cellcol = cell_name.(weights.x, weights.y)
