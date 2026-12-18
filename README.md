@@ -84,8 +84,9 @@ julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
 To use a release, check out its tag, such as `v0.3.0`. To write ACORN.jl's load files, install this package on its
 own, as above; `build` writes them into an ACORN.jl checkout ("Build New York's series", below).
 
-The package was first written in Python. That version, in `python/`, is kept as the reference for the parity checks
-([docs/parity.md](docs/parity.md)) and gets no new features; `python/README.md` describes it.
+The package was first written in Python. The Python version, its parity checks and its cluster scripts are at the tag
+[python-final](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final), and
+[docs/parity.md](docs/parity.md) records the checks' results.
 
 ## Getting Started
 
@@ -152,7 +153,7 @@ julia --project=. -m NYLoadModel levels --res 40% --com 25% --ev 60% --out level
 ### Further documentation
 
 - [docs/usage.md](docs/usage.md): electrification levels, the commands with examples, the neighbors and PJM's split,
-  the cluster scripts, the published releases and the code layout;
+  the published releases and the code layout;
 - [docs/data.md](docs/data.md): the data sources and their terms;
 - [docs/design.md](docs/design.md): the decisions behind the model, how it differs from acorn-julia's, its tests
   against observed load, and open items;

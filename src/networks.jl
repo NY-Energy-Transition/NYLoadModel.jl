@@ -6,7 +6,7 @@
 #
 # A saved model is one JSON file, <name>.network.json: the model's kind and fields, and its ensemble (input and output
 # names, the mean and scale that standardize each input, and each seed's layers). python/scripts/export_networks.py
-# writes this file from the Python package's pickles.
+# (tag python-final) writes this file from the Python version's pickles.
 
 """One trained network: `weights[k]` has one row per input of layer `k` and one column per output."""
 struct Network

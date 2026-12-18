@@ -27,9 +27,11 @@ https://oedi-data-lake.s3.amazonaws.com/nrel-pds-building-stock/end-use-load-pro
 The aggregates are 15-minute load profiles summed over the NYISO region for each building type, which
 `train-buildings` trains on. The annual results are New York's per-building results, from which the `county-increase`
 command builds one upgrade's rows of the shipped county table, `county_increase.csv`. The rows of ResStock upgrade 1
-and ComStock upgrades 31 and 32 were built by `python/scripts/make_county_increase.py` from files downloaded on
-2026-12-09. Those of ComStock upgrades 1 and 8 were built by `county-increase` from upgrade files downloaded on
-2026-12-13 and the baseline file of 2026-12-09; `county-increase` gives the same rows for upgrade 32 as the script.
+and ComStock upgrades 31 and 32 were built by the Python version's
+[`python/scripts/make_county_increase.py`](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final/python/scripts/make_county_increase.py)
+(tag python-final) from files downloaded on 2026-12-09. Those of ComStock upgrades 1 and 8 were built by
+`county-increase` from upgrade files downloaded on 2026-12-13 and the baseline file of 2026-12-09; `county-increase`
+gives the same rows for upgrade 32 as the script.
 For ComStock, the script and the command also read the baseline file
 (`NY_baseline_metadata_and_annual_results.parquet`), because the table's January, February and December increase is the
 upgrade's monthly consumption minus the baseline's. The OEDI READMEs of both releases give the DOI of the dataset:
@@ -94,8 +96,10 @@ For the neighboring regions, `download-isone`, `download-ieso`, `download-ferc71
   "Neighboring regions' load data"). Without PJM's permission or a membership, the downloaded files, the networks
   trained on them and the series those networks predict therefore stay out of this repository and any archive.
 
-`python/scripts/hopper/extract_tgw_cells.py` reads the TGW simulations' own hourly files
-(`tgw_wrf_<scenario>_hourly_*.nc`). The table of grid cells it reads, `neighbor_weights.csv`, also holds the
+The Python version's
+[`python/scripts/hopper/extract_tgw_cells.py`](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final/python/scripts/hopper/extract_tgw_cells.py)
+(tag python-final) reads the TGW simulations' own hourly files (`tgw_wrf_<scenario>_hourly_*.nc`). The table of grid
+cells it reads, `neighbor_weights.csv`, also holds the
 population weights with which `weather.zone_temperature` averages the cells into zone temperatures. It is built from the
 Census Bureau's 2010 centers of population by county (https://www2.census.gov/geo/docs/reference/cenpop2010/county/),
 EIA-861's 2019 service territories (https://www.eia.gov/electricity/data/eia861/), GeoNames' `cities15000` table
