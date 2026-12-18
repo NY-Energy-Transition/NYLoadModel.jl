@@ -1,12 +1,11 @@
 # The Python version and parity checks
 
-The package was first written in Python and then ported to Julia. The Python version, its parity checks and its
-cluster scripts are at the tag [python-final](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final);
-that tag's `python/README.md` lists the Python dependencies and how to install them. This page records the checks.
-That version's scripts in [`python/scripts/`](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final/python/scripts)
-also build the tables in `src/data/`, convert networks trained in Python to `.network.json` files
-(`export_networks.py`) and compare PJM's two load sources (`compare_pjm_sources.py`). Its
-`python/src/ny_load_model/data` is a link to `src/data/`, so both versions read the same tables.
+The package was first written in Python and then ported to Julia. The Python version, its parity checks and its cluster
+scripts are at the tag `python-final`; that tag's `python/README.md` lists the Python dependencies and how to install
+them. This page records the checks. That version's scripts in `python/scripts/` also build the tables in `src/data/`,
+convert networks trained in Python to `.network.json` files (`export_networks.py`) and compare PJM's two load sources
+(`compare_pjm_sources.py`). Its `python/src/ny_load_model/data` is a link to `src/data/`, so both versions read the same
+tables.
 
 The Julia version trains the networks as scikit-learn's `MLPRegressor` (scikit-learn 1.9.1) does in the Python package.
 The networks have two hidden layers of 100 ReLU units and starting weights drawn as scikit-learn draws them. They are
@@ -48,8 +47,7 @@ loads. The Julia modules are checked against the Python package. In the parity c
 - the Julia baseline trained on TGW temperatures without 2016 and scored on 2016's observed load has a mean absolute
   percentage error of 2.19% for New York and a bias of +0.43%, against 2.22% and +0.28% for the Python baseline.
 
-The parity checks run from a checkout of the tag python-final, with the scripts in its
-[`test/parity/`](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final/test/parity).
+The parity checks run from a checkout of the tag `python-final`, with the scripts in its `test/parity/`.
 `write_python.py` writes synthetic inputs and the Python package's outputs to a directory. `compare.jl` computes the
 same quantities in Julia from those inputs, and stops with an error if a calendar feature or holiday date differs or a
 temperature differs by more than 1e-10 °C.

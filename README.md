@@ -85,8 +85,7 @@ To use a release, check out its tag, such as `v0.3.0`. To write ACORN.jl's load 
 own, as above; `build` writes them into an ACORN.jl checkout ("Build New York's series", below).
 
 The package was first written in Python. The Python version, its parity checks and its cluster scripts are at the tag
-[python-final](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final), and
-[docs/parity.md](docs/parity.md) records the checks' results.
+`python-final`, and [docs/parity.md](docs/parity.md) records the checks' results.
 
 ## Getting Started
 

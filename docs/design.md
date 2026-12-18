@@ -58,9 +58,8 @@ listed below; later sections of this page give the evidence and mark the choices
   notebook spreads them itself, with acorn-julia's bus ratios.
 - The county tables behind the zone shares and bus participation factors are shipped (`src/data/`), so the package
   needs no geopandas or shapefiles. The `county-increase` command adds or replaces one upgrade's rows of the county
-  increase table (`county_increase.csv`), and the Python version's
-  [`python/scripts/make_county_buses.py`](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final/python/scripts/make_county_buses.py) (tag python-final)
-  rebuilds the bus table.
+  increase table (`county_increase.csv`), and the Python version's `python/scripts/make_county_buses.py` (tag
+  `python-final`) rebuilds the bus table.
 
 ## Decisions
 
@@ -191,15 +190,13 @@ but the other two diverged. Their daily mean load first exceeded 1.5 times the o
 In the 2019 test, the weekly profile (mean load for each of the 168 hours of the week) had a root-mean-square error of
 214 MW, and weekday minus weekend load was 1,398 MW against 1,356 MW observed.
 
-The Python version's smoke test
-([`python/scripts/smoke_baseline.py`](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final/python/scripts/smoke_baseline.py), tag python-final;
-the same data, 2016 held out, run 2026-12-08) scores the
-mean of the three networks rather than each one: NYCA 1.85% (bias +0.14%), zone D 5.1%. Its previous-24-hour mean uses
-whatever previous hours exist (the first hour of the record uses its own temperature), where the experiment required
-18 of the 24; this changes only the first day of the record. With the networks trained on TGW temperatures instead of
-airport temperatures, and on NYISO load for 2002-2019 instead of 2004-2019
-([`scripts/hopper/train_tgw.sbatch`](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final/scripts/hopper/train_tgw.sbatch), tag python-final, run
-2026-12-09), the same test gives NYCA 2.22% (bias +0.28%) and zone D 5.6% (bias +5.0%).
+The Python version's smoke test (`python/scripts/smoke_baseline.py`, tag `python-final`; the same data, 2016 held out,
+run 2026-12-08) scores the mean of the three networks rather than each one: NYCA 1.85% (bias +0.14%), zone D 5.1%. Its
+previous-24-hour mean uses whatever previous hours exist (the first hour of the record uses its own temperature), where
+the experiment required 18 of the 24; this changes only the first day of the record. With the networks trained on TGW
+temperatures instead of airport temperatures, and on NYISO load for 2002-2019 instead of 2004-2019 (the Python version's
+cluster scripts, tag `python-final`, run 2026-12-09), the same test gives NYCA 2.22% (bias +0.28%) and zone D 5.6%
+(bias +5.0%).
 
 ## Comparison with ACORN.jl's shipped baseline
 
@@ -435,18 +432,15 @@ The GenX case's neighbor zones are NENG_Rest (all of ISO-NE), PJM_East (IPM regi
   assigned whole to one zone by the zones' names. PJM's transmission zones take the counties EIA-861 lists for
   their distribution utilities; a county listed by two to four zones is assumed to have its people split evenly
   among them. Ontario takes GeoNames' places of more than 15,000 people, since Statistics Canada's site returned a
-  security-check page to scripted downloads. The Python version's
-  [`python/scripts/make_neighbor_weights.py`](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final/python/scripts/make_neighbor_weights.py) (tag
-  python-final) gives the rules.
+  security-check page to scripted downloads. The Python version's `python/scripts/make_neighbor_weights.py` (tag
+  `python-final`) gives the rules.
 - Vivek (2026-12-09) also decided that IESO is one zone, so its load is Ontario Demand, and that PJM_Rest takes day
   of week and holidays in Eastern time, like the other neighbors, although ComEd is in Central time.
 
 ## Neighboring regions' networks
 
 `src/regions.jl` gives each neighbor one network (open item 8). Each is the baseline network with a single zone, the
-region, as the Python version's
-[`python/scripts/compare_pjm_sources.py`](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final/python/scripts/compare_pjm_sources.py) (tag python-final)
-built PJM's:
+region, as the Python version's `python/scripts/compare_pjm_sources.py` (tag `python-final`) built PJM's:
 - target: the region's total load, the sum of ISO-NE's eight load zones, Ontario Demand, or FERC Form 714's PJM total.
   ISO-NE's network predicts the total from one temperature, like PJM's, rather than predicting each of the eight zones
   from its own temperature (chosen for the networks of 2026-12-13, not yet reviewed by Vivek);
@@ -459,14 +453,13 @@ built PJM's:
 The networks of 2026-12-13 were trained on TGW's historical zone temperatures with three seeds: ISO-NE on 2004-2019
 (140,256 hours), IESO on 2003-2019 (149,016 hours) and PJM on 2014 and 2016-2019 (43,824 hours). They were trained with
 the Python version (`BaselineModel.fit`, with the target, temperature, calendar, years and seeds of `src/regions.jl`)
-and converted with [`python/scripts/export_networks.py`](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final/python/scripts/export_networks.py) (tag
-python-final); the networks ran for 94 to 289 epochs. PJM's network has the
-same weights as the `ferc` network of `compare_pjm_sources.py`. `train-region` trains networks with the same inputs,
-years and seeds in Julia; since Julia's random numbers differ from scikit-learn's, its networks differ from these
-(`docs/parity.md`). On 2026-12-13 `train-region` also trained all three in Julia. Over weather years 1982-2019,
-with the year input at 2019, Welch's t for the difference between the languages' seed means (Julia minus Python, three
-seeds each) is -0.69 for ISO-NE, -0.52 for PJM and 0.75 for IESO for the mean annual energy, and -0.13, -0.91 and -0.18
-for the mean annual peak.
+and converted with `python/scripts/export_networks.py` (tag `python-final`); the networks ran for 94 to 289 epochs.
+PJM's network has the same weights as the `ferc` network of `compare_pjm_sources.py`. `train-region` trains networks
+with the same inputs, years and seeds in Julia; since Julia's random numbers differ from scikit-learn's, its networks
+differ from these (`docs/parity.md`). On 2026-12-13 `train-region` also trained all three in Julia. Over weather years
+1982-2019, with the year input at 2019, Welch's t for the difference between the languages' seed means (Julia minus
+Python, three seeds each) is -0.69 for ISO-NE, -0.52 for PJM and 0.75 for IESO for the mean annual energy, and
+-0.13, -0.91 and -0.18 for the mean annual peak.
 
 Each network was also trained without 2016, and without 2019, and scored on the year left out against observed hourly
 load. For 2016 the year input is 2016; for 2019 it is 2018, the last training year, as in the series. R² is that of
@@ -859,13 +852,10 @@ PJM_East (16%), 101.5 TWh to PJM_Rest (17%) and 23.8 TWh to IESO (18%).
    on TGW, against NREL's 24.6%; the upgrades 1 and 8 network, trained on TGW, gives 29.4% against 33.2%. NREL publishes
    each sample building's 15-minute series (`timeseries_individual_buildings/by_state/upgrade=<n>/state=NY/`, about 3 MB
    a building), from which a target for each zone could be built and the zone added to the networks' inputs.
-5. Releasing the networks trained on TGW. All four networks were trained on Hopper (2026-12-09) with
-   [`scripts/hopper/prepare.sh`](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final/scripts/hopper/prepare.sh) and
-   [`scripts/hopper/train_tgw.sbatch`](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final/scripts/hopper/train_tgw.sbatch) (tag
-   python-final), on acorn-julia's
-   `zonal_T2C_historical_1980_2019.csv`. The network for ComStock upgrades 1 and 8 was trained locally on 2026-12-13
-   with the Julia `train-buildings` command on the same file. The model files are not committed, and where to archive
-   them has not been decided.
+5. Releasing the networks trained on TGW. All four networks were trained on 2026-12-09 with the Python version's cluster
+   scripts (tag `python-final`), on acorn-julia's `zonal_T2C_historical_1980_2019.csv`. The network for ComStock
+   upgrades 1 and 8 was trained locally on 2026-12-13 with the Julia `train-buildings` command on the same file. The
+   model files are not committed, and where to archive them has not been decided.
 6. NREL releases. OEDI's READMEs mark both training releases superseded: ResStock 2024 release 2 by
    `2025/resstock_amy2018_release_1` and ComStock 2024 release 1 by `2024/comstock_amy2018_release_2` (read
    2026-12-08). Whether to retrain on them is open.
@@ -889,8 +879,7 @@ PJM_East (16%), 101.5 TWh to PJM_Rest (17%) and 23.8 TWh to IESO (18%).
    network nor the total it predicts is derived from Data Miner, so PJM's terms do not restrict sharing them; PUDL's
    license requires attribution. The decision followed a comparison, inside the lab, of networks trained on both
    series over the historical period and TGW's projections (`python/scripts/compare_pjm_sources.py`, which Vivek
-   asked for on 2026-12-11; at the tag
-   [python-final](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final/python/scripts/compare_pjm_sources.py)).
+   asked for on 2026-12-11; at the tag `python-final`).
    Its outputs, like Data Miner's data, stay in the lab. Two other public sources of PJM's
    load are shorter. EIA-930's PJM subregions are the same 20 transmission zones (codes AE, AEP, AP, ATSI, BC, CE, DAY,
    DEOK, DOM, DPL, DUQ, EKPC, JC, ME, PE, PEP, PL, PN, PS and RECO in EIA930_Reference_Tables.xlsx), but start on 1 July

@@ -127,15 +127,13 @@ times the factor. With percentages alone it prints only the levels.
 
 `build` also writes `load_summary.csv` (annual energy and peak by year and component) to the series directory.
 Saved models are `.network.json` files, which hold each seed's weights, the inputs and their standardization, the
-training years, and the date and Julia version. The Python version's
-[`python/scripts/export_networks.py`](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final/python/scripts/export_networks.py)
-(tag python-final) converts models trained in Python to these files.
+training years, and the date and Julia version. The Python version's `python/scripts/export_networks.py` (tag
+`python-final`) converts models trained in Python to these files.
 
 ## TGW temperatures at the neighbors' grid cells
 
-This package does not extract temperatures from TGW's hourly files. The Python version's cluster script
-[`scripts/hopper/extract_tgw_cells.sbatch`](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final/scripts/hopper/extract_tgw_cells.sbatch)
-(tag python-final, whose `docs/usage.md` describes it) writes the temperatures at the neighbors' grid cells.
+This package does not extract temperatures from TGW's hourly files. The Python version's cluster scripts (tag
+`python-final`, whose `docs/usage.md` describes them) write the temperatures at the neighbors' grid cells.
 `neighbor-temperature` averages that file into each zone's temperature, `T2_zones_<experiment>.parquet`, on which the
 neighbors' networks train (below).
 
@@ -191,11 +189,11 @@ takes New York's increase per unit of load. `write_neighbor_ev` writes it as `ne
 `neighbor_load_<year>.csv`, with the same columns, and `neighbor_ev_summary.csv` (docs/design.md, "Neighbors' EV load
 from EFS").
 
-The Python version's [`python/scripts/compare_pjm_sources.py`](https://github.com/NY-Energy-Transition/NYLoadModel.jl/tree/python-final/python/scripts/compare_pjm_sources.py),
-run in a checkout of the tag python-final, trains PJM's network three ways, on the sum of Data Miner's 20 zones
-(2014-2019, and 2014 and 2016-2019) and on FERC Form 714's PJM total (2014 and 2016-2019), and writes each network's
-hourly predictions for every TGW experiment, with annual energy and peaks, to the folder it is given. Because it uses
-Data Miner's data, its outputs are for use inside the lab only and go under `data/`:
+The Python version's `python/scripts/compare_pjm_sources.py`, run in a checkout of the tag `python-final`, trains PJM's
+network three ways, on the sum of Data Miner's 20 zones (2014-2019, and 2014 and 2016-2019) and on FERC Form 714's PJM
+total (2014 and 2016-2019), and writes each network's hourly predictions for every TGW experiment, with annual energy
+and peaks, to the folder it is given. Because it uses Data Miner's data, its outputs are for use inside the lab only and
+go under `data/`:
 
 ```
 python/.venv/bin/python python/scripts/compare_pjm_sources.py data/neighbors/tgw \
