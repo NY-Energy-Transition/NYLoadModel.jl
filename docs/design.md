@@ -10,6 +10,56 @@ Terms used below:
   weather-station observations. Hopper: the lab's computing cluster.
 - HDD and CDD: heating and cooling degree days, a day's mean temperature below or above 18 °C.
 
+## Differences from acorn-julia's load model
+
+The model follows acorn-julia's (`src/python/load_model_multizone.py` and `building_elec_model.py`). The differences are
+listed below; later sections of this page give the evidence and mark the choices not yet reviewed.
+- The baseline network takes no lagged load. In its place are each zone's mean temperature over the previous 24
+  hours, the day of week in New York time (one-hot), a US federal holiday flag and the calendar year. When series are
+  built, the year is fixed at the last training year (`--baseline-year` sets another). acorn-julia's network feeds
+  its own daily means back as the next day's lagged inputs. In a 2016 test, that feedback gave a weekday-minus-weekend
+  load of -76 MW (1,520 MW observed), and two of six networks trained with day of week diverged.
+- Predictions are the mean of networks trained from three random seeds by default (`--seeds`).
+- NYISO's local timestamps are converted to UTC with the file's EST/EDT column. acorn-julia averages the two 01:00
+  hours of the November change into one.
+- There is one building network per sector, trained on the load summed over building types; acorn-julia trains one
+  per building type.
+- The building networks are trained on a load-weighted New York temperature (each zone weighted by its share of the
+  sector's added load) and applied to each zone with that zone's own temperature. Each zone's output is multiplied by
+  a scale, set so that the zone's 2018 total equals NREL's for the counties in it (for ComStock, the total for
+  January, February and December). acorn-julia trains and applies the networks with the unweighted mean of zonal
+  temperature and multiplies the output by each zone's share. The networks' inputs also include day of week and
+  holidays.
+- A county's weight in the building load is the electricity the upgrade adds there, from NREL's per-building annual
+  results for New York. acorn-julia splits each building type's statewide load over counties by their number of NREL
+  sample buildings of that type. A later section compares the resulting zone shares with those of ACORN's `test_run`
+  configs.
+- NREL's 15-minute timestamps are read as standard time, each marking the end of its step. acorn-julia reads them as
+  New York clock time, which switches to daylight saving time from March to November, and assigns each step to the
+  hour it starts in. Its hours therefore run 15 minutes early all year, and another hour early from March to
+  November.
+- The default commercial upgrades are ComStock 1 and 8 together (heat pump rooftop units and heat pump boilers, with
+  no other measures) instead of acorn-julia's 31, which also includes lighting and envelope measures whose savings
+  offset part of its heat pumps' added load.
+- The electrification level is a multiplier for each sector, built into the series (where it can differ by zone) or
+  set as ACORN's `load_scaling` on series written at full adoption. acorn-julia's runs
+  scale ResStock to half of a GenX case's peak load and apply the same factor to ComStock
+  (`runs/low_RE_high_elec_iter0/construct_inputs.ipynb`, commit 5276057).
+- Day of week and holidays come from one calendar for every weather year: 2019 by default, because ACORN labels
+  every weather year's series with 2019 dates.
+- The EV model is acorn-julia's `04_EV_v2.ipynb`: EVI-Pro Lite's hourly profile, a natural cubic spline through its
+  seven temperatures for each hour and day type, extended linearly beyond -20 and 40 °C, times each zone's fleet. Here
+  the curves are evaluated at New York standard-time hours and days of week on the 2019 calendar. The notebook takes
+  them from TGW's UTC timestamps, and ACORN's shipped series was made by reading that output as New York clock time, so
+  its charging follows clock time, with daylight saving time, but each hour takes the temperature of five hours earlier
+  (four in summer), and its weekdays are the weather year's ("Time conventions" below). Each hour's temperature is by
+  default the mean of that hour and the 23 before it, since EVI-Pro Lite's temperature is the day's; the notebook uses
+  the hour's own (`--ev-basis hourly`). The series are zonal, and a run's EV config spreads them over buses; the
+  notebook spreads them itself, with acorn-julia's bus ratios.
+- The county tables behind the zone shares and bus participation factors are shipped (`src/data/`), so the package
+  needs no geopandas or shapefiles. The `county-increase` command adds or replaces one upgrade's rows of the county
+  increase table (`county_increase.csv`), and `python/scripts/make_county_buses.py` rebuilds the bus table.
+
 ## Decisions
 
 ACORN.jl was named sienna_ny until 2026-12-13; the dated decisions below use that name. Decisions Vivek made, with
@@ -403,7 +453,7 @@ the Python version (`BaselineModel.fit`, with the target, temperature, calendar,
 and converted with `python/scripts/export_networks.py`; the networks ran for 94 to 289 epochs. PJM's network has the
 same weights as the `ferc` network of `compare_pjm_sources.py`. `train-region` trains networks with the same inputs,
 years and seeds in Julia; since Julia's random numbers differ from scikit-learn's, its networks differ from these
-(README, "Python version"). On 2026-12-13 `train-region` also trained all three in Julia. Over weather years 1982-2019,
+(`docs/parity.md`). On 2026-12-13 `train-region` also trained all three in Julia. Over weather years 1982-2019,
 with the year input at 2019, Welch's t for the difference between the languages' seed means (Julia minus Python, three
 seeds each) is -0.69 for ISO-NE, -0.52 for PJM and 0.75 for IESO for the mean annual energy, and -0.13, -0.91 and -0.18
 for the mean annual peak.
@@ -622,7 +672,7 @@ energy is spread over the hours.
 `src/ev.jl` ports acorn-julia's EV model, the notebook `04_EV_v2.ipynb`, which corrected two errors of the earlier
 `04_EV.ipynb` (the notebook calls them bugs): summing each hour's four 15-minute steps instead of averaging them, and
 holding the load constant beyond -20 and 40 °C. Its inputs are EVI-Pro Lite's charging profiles for a fleet of
-100,000 vehicles that drive 25 miles a day on average (README, "Data reference") and the zonal fleet of acorn-julia's
+100,000 vehicles that drive 25 miles a day on average (`docs/data.md`) and the zonal fleet of acorn-julia's
 model, 3,000,000 vehicles (`src/data/ev_fleet.csv`). The model:
 - sums the six charging types at each 15-minute step and averages each hour's four steps. Summing the four steps made
   04_EV's loads four times too large: for hour 19 of a weekday at -20 °C, the sum is 460,446 kW per 100,000 vehicles
@@ -748,13 +798,13 @@ the hour is warmer than the day before it (2,774 MW at 17:00 EST, against 2,749 
 At an ev level of 1, the default series is for 3,000,000 vehicles: over 1982-2019 it has 10.89-11.14 TWh a year (3,680
 kWh per vehicle on average), a mean load of 1,260 MW and annual peaks of 3,277-3,509 MW. The ev level is a multiple of
 the series' fleet, so a level above 1 stands for a larger fleet; it has no upper limit (Vivek, 2026-12-14). The res and
-com levels are shares of full adoption and at most 1 (README, "Purpose"). In the ACORN study of ny-energy-transition,
-the target is the New York demand of GenX's Current Policy case, and the split is EFS's High electrification, Moderate
-technology scenario in 2040. EFS's light-duty vehicles add 25.0 TWh in 2012 weather, or 24.3 TWh once EFS is rescaled to
-the target's energy (a factor of 0.974). The 2012 series has 10.9 TWh, so the ev level from EFS is about 2.2, the energy
-of about 6.7 million vehicles at 25 miles a day on average. Capping the ev level at 1 would move the other 13.4 TWh to
-the baseline, with the baseline's hourly shape (a baseline level of 1.111), and lower New York's coincident peak in 2012
-weather by 2.1 GW (41,691 against 43,768 MW).
+com levels are shares of full adoption and at most 1 (`docs/usage.md`, "Electrification levels"). In the ACORN study of
+ny-energy-transition, the target is the New York demand of GenX's Current Policy case, and the split is EFS's High
+electrification, Moderate technology scenario in 2040. EFS's light-duty vehicles add 25.0 TWh in 2012 weather, or 24.3
+TWh once EFS is rescaled to the target's energy (a factor of 0.974). The 2012 series has 10.9 TWh, so the ev level from
+EFS is about 2.2, the energy of about 6.7 million vehicles at 25 miles a day on average. Capping the ev level at 1 would
+move the other 13.4 TWh to the baseline, with the baseline's hourly shape (a baseline level of 1.111), and lower New
+York's coincident peak in 2012 weather by 2.1 GW (41,691 against 43,768 MW).
 
 ### Neighbors' EV load from EFS
 
