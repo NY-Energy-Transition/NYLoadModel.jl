@@ -90,7 +90,7 @@ The package was first written in Python. The Python version, its parity checks a
 
 ### Published networks and series
 
-The trained networks and the load series are files of the GitHub release `data-2026-12-14`. `published_path(name)`
+The trained networks and the load series are files of the GitHub release `data-2026-12-18`. `published_path(name)`
 downloads the named set on first use and returns its folder:
 
 ```julia
