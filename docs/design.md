@@ -154,10 +154,11 @@ Choices in the EV model that have not been reviewed:
 
 ## Tests of the baseline network against observed load
 
-The code and results are in `experiments/day_of_week/`: `dow_prep.py` builds the inputs, `dow_experiment.py` trains
-and scores the networks, and `results_2016/` and `results_2019/` hold the tables (`metrics.csv` and others) from
-2026-12-08. Both tests used NOAA ISD-Lite temperature at one airport per zone (the stations are listed in
-`dow_prep.py`) instead of TGW, NYISO load for 2004-2019 (two of the stations start in 2004), and three training seeds.
+The results are in `experiments/day_of_week/`: `results_2016/` and `results_2019/` hold the tables (`metrics.csv` and
+others) from 2026-12-08. The Python scripts that ran the tests are at the tag `python-final`: `dow_prep.py` builds the
+inputs and `dow_experiment.py` trains and scores the networks. Both tests used NOAA ISD-Lite temperature at one airport
+per zone (the stations are listed in `dow_prep.py`) instead of TGW, NYISO load for 2004-2019 (two of the stations start
+in 2004), and three training seeds.
 
 Errors are the mean absolute percentage error of hourly NYCA load. Bias is the mean error as a percentage of mean
 observed load, positive when the network predicts too much. Each cell gives the range over the three single-seed
