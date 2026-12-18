@@ -1,4 +1,4 @@
-# ny-load-model
+# NYLoadModel.jl
 
 **NYLoadModel**
 
@@ -76,14 +76,13 @@ The package needs Julia 1.12 or later. The versions below are those in `Manifest
 ### Instructions
 
 ```
-git clone https://github.com/NY-Energy-Transition/ny-load-model.git
-cd ny-load-model
+git clone https://github.com/NY-Energy-Transition/NYLoadModel.jl.git
+cd NYLoadModel.jl
 julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
 ```
 
-To use a release, check out its tag, such as `v0.3.0`. ACORN.jl includes this repository as its submodule
-`ny-load-model/`; from ACORN.jl's root, fetch it with `git submodule update --init ny-load-model` and install it with
-`julia --project=ny-load-model -e 'using Pkg; Pkg.instantiate()'`.
+To use a release, check out its tag, such as `v0.3.0`. To write ACORN.jl's load files, install this package on its
+own, as above; `build` writes them into an ACORN.jl checkout ("Build New York's series", below).
 
 The package was first written in Python. That version, in `python/`, is kept as the reference for the parity checks
 ([docs/parity.md](docs/parity.md)) and gets no new features; `python/README.md` describes it.
@@ -162,7 +161,7 @@ julia --project=. -m NYLoadModel levels --res 40% --com 25% --ev 60% --out level
 ## Contribution Guidelines
 
 Please report bugs and ask questions in the repository's
-[GitHub issues](https://github.com/NY-Energy-Transition/ny-load-model/issues), and propose changes as pull requests.
+[GitHub issues](https://github.com/NY-Energy-Transition/NYLoadModel.jl/issues), and propose changes as pull requests.
 
 ## API Reference
 

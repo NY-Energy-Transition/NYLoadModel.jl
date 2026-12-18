@@ -1,11 +1,11 @@
-# The networks and load series published as lazy artifacts of ny-load-model's GitHub releases (Artifacts.toml).
+# The networks and load series published as lazy artifacts of NYLoadModel.jl's GitHub releases (Artifacts.toml).
 
 const ARTIFACTS_TOML = joinpath(dirname(@__DIR__), "Artifacts.toml")
 
 """
     published_path(name) -> String
 
-Folder of the published artifact `name`, downloading it from ny-load-model's GitHub release on first use. The names
+Folder of the published artifact `name`, downloading it from NYLoadModel.jl's GitHub release on first use. The names
 are the entries of the package's `Artifacts.toml`: `ny_networks` and `neighbor_networks` (the networks, as
 `load_model` reads them; `neighbor_networks` also holds PJM_East's share, `pjm_share.json`, which `load_share` reads),
 `ny_load_historical` (New York's series for TGW's historical weather years) and `neighbor_load_<experiment>` (the
