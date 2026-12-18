@@ -45,8 +45,8 @@ terms, and `src/data/PROVENANCE.md` lists the tables shipped in `src/data/`.
   `ny_temperature_<experiment>.tar.gz`.
 - EV charging: NREL's EVI-Pro Lite profiles, summarized in `src/data/ev_profiles.csv`. Wood, E. (2022). Evi-Pro Lite
   API. https://doi.org/10.15483/1855180
-- The neighbors' load: ISO-NE's hourly SMD data, IESO's demand reports, PJM's total from FERC Form 714 as the Public
-  Utility Data Liberation project (PUDL) publishes it, and PJM's load by transmission zone from EIA-930.
+- The neighbors' load: ISO-NE's and PJM's totals from FERC Form 714 as the Public Utility Data Liberation project
+  (PUDL) publishes it, IESO's demand reports, and PJM's load by transmission zone from EIA-930.
 - Load growth: NREL's EFS load profiles (`download-efs`).
 
 PJM's Data Miner (`download-pjm`) is used only for checks inside the lab: PJM's terms forbid redistributing its data,
@@ -69,7 +69,6 @@ The package needs Julia 1.12 or later. The versions below are those in `Manifest
 | Parquet2.jl | 0.2.37 | [ExpandingMan/Parquet2.jl](https://gitlab.com/ExpandingMan/Parquet2.jl) | -- |
 | TimeZones.jl | 1.23.0 | [JuliaTime/TimeZones.jl](https://github.com/JuliaTime/TimeZones.jl) | -- |
 | URIs.jl | 1.7.3 | [JuliaWeb/URIs.jl](https://github.com/JuliaWeb/URIs.jl) | -- |
-| XLSX.jl | 0.13.5 | [JuliaData/XLSX.jl](https://github.com/JuliaData/XLSX.jl) | -- |
 | ZipArchives.jl | 2.6.1 | [JuliaIO/ZipArchives.jl](https://github.com/JuliaIO/ZipArchives.jl) | -- |
 | Zygote.jl | 0.7.22 | [FluxML/Zygote.jl](https://github.com/FluxML/Zygote.jl) | [10.48550/arXiv.1810.07951](https://doi.org/10.48550/arXiv.1810.07951) |
 
@@ -134,7 +133,7 @@ julia --project=. -m NYLoadModel levels --res 40% --com 25% --ev 60% --out level
 
 | Command | What it does |
 |---|---|
-| `download-nyiso`, `download-isone`, `download-ieso`, `download-ferc714`, `download-eia930`, `download-pjm` | download historical load and write it as hourly UTC tables |
+| `download-nyiso`, `download-ieso`, `download-ferc714`, `download-eia930`, `download-pjm` | download historical load and write it as hourly UTC tables |
 | `download-stock` | download NREL's NYISO aggregates for one or more building upgrades |
 | `download-efs` | download one EFS scenario and keep New York's rows, or other states' with `--state` |
 | `train-baseline` | train New York's baseline network |

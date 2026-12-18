@@ -61,10 +61,6 @@ function cli_settings(; testing::Bool=false)
         "download-nyiso"
             help = "download NYISO palIntegrated zips and write hourly UTC zonal load"
             action = :command
-        "download-isone"
-            help = "download ISO-NE SMD hourly workbooks and write hourly UTC zonal load (reads the .xlsx " *
-                   "workbooks of 2017-2019, not the .xls ones of 2003-2016)"
-            action = :command
         "download-ieso"
             help = "download IESO demand reports and write hourly UTC load"
             action = :command
@@ -73,8 +69,8 @@ function cli_settings(; testing::Bool=false)
                    "(needs PJM_DATAMINER_KEY; PJM's terms allow internal use only)"
             action = :command
         "download-ferc714"
-            help = "download PUDL's FERC Form 714 hourly demand table and write PJM's hourly UTC total load " *
-                   "(public data)"
+            help = "download PUDL's FERC Form 714 hourly demand table and write PJM's or ISO-NE's hourly UTC " *
+                   "total load (public data)"
             action = :command
         "download-eia930"
             help = "download EIA-930's half-year subregion files and write PJM's hourly UTC load by transmission " *
@@ -129,11 +125,11 @@ function cli_settings(; testing::Bool=false)
             action = :command
     end
     for (cmd, dir, years_help) in [("download-nyiso", "--zip-dir", "e.g. 2002-2019"),
-                                   ("download-isone", "--raw-dir", "e.g. 2017-2019"),
                                    ("download-ieso", "--raw-dir", "e.g. 2002-2019"),
                                    ("download-pjm", "--raw-dir", "e.g. 2002-2019"),
                                    ("download-ferc714", "--raw-dir",
-                                    "e.g. 2006-2019; the PJM network trains on 2014 and 2016-2019"),
+                                    "e.g. 2006-2019; the PJM network trains on 2014 and 2016-2019, ISO-NE's on " *
+                                    "2006-2019"),
                                    ("download-eia930", "--raw-dir",
                                     "e.g. 2018-2026; the files start in July 2018, PJM's usable hours on 18 " *
                                     "September 2018")]
@@ -145,6 +141,9 @@ function cli_settings(; testing::Bool=false)
     add_arg_table!(s["download-ieso"], "--kind",
                    Dict(:default => "ontario", :range_tester => in(keys(IESO.URLS)),
                         :help => "ontario: Ontario Demand (from 2002); zonal: the ten zones (from 2003)"))
+    add_arg_table!(s["download-ferc714"], "--region",
+                   Dict(:default => "PJM", :range_tester => in(keys(FERC714.RESPONDENTS)),
+                        :help => "PJM or ISONE: the planning area whose total load is written"))
     add_arg_table!(s["download-pjm"], "--pause",
                    Dict(:arg_type => Float64, :default => 10.0, :help => "seconds between requests to PJM"))
     @add_arg_table! s["neighbor-temperature"] begin
@@ -369,13 +368,13 @@ function cli_settings(; testing::Bool=false)
             help = "ISONE, IESO, PJM, PJM_East or PJM_Rest"
         "--load"
             required = true
-            help = "hourly load from download-isone (ISONE), download-ieso --kind ontario (IESO), " *
-                   "download-ferc714 (PJM) or download-eia930 (PJM_East, PJM_Rest)"
+            help = "hourly load from download-ferc714 (PJM, or ISONE with --region ISONE), download-ieso " *
+                   "--kind ontario (IESO) or download-eia930 (PJM_East, PJM_Rest)"
         "--temperature"
             required = true
             help = "zone temperatures from neighbor-temperature (T2_zones_<experiment>.parquet)"
         "--years"
-            help = "training years (default: ISONE 2004-2019, IESO 2003-2019, PJM 2014,2016-2019, PJM_East and " *
+            help = "training years (default: ISONE 2006-2019, IESO 2003-2019, PJM 2014,2016-2019, PJM_East and " *
                    "PJM_Rest 2018-2019)"
         "--seeds"
             arg_type = Int
@@ -451,15 +450,12 @@ function run_command(args::AbstractVector{<:AbstractString}; testing::Bool=false
         if cmd == "download-nyiso"
             NYISO.download(first_year, last_year, a["zip-dir"])
             load = NYISO.prepare(a["zip-dir"], first_year, last_year)
-        elseif cmd == "download-isone"
-            ISONE.download(first_year, last_year, a["raw-dir"])
-            load = ISONE.prepare(a["raw-dir"], first_year, last_year)
         elseif cmd == "download-ieso"
             IESO.download(a["kind"], first_year, last_year, a["raw-dir"])
             load = IESO.prepare(a["raw-dir"], first_year, last_year; kind=a["kind"])
         elseif cmd == "download-ferc714"
             FERC714.download(a["raw-dir"])
-            load = FERC714.prepare(a["raw-dir"], first_year, last_year)
+            load = FERC714.prepare(a["raw-dir"], first_year, last_year; region=a["region"])
         elseif cmd == "download-eia930"
             EIA930.download(first_year, last_year, a["raw-dir"])
             load = EIA930.prepare(a["raw-dir"], first_year, last_year)

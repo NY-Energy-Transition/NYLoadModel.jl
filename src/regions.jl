@@ -21,16 +21,15 @@ struct Region
     years::Vector{Int}
 end
 
-# Default training years: the full calendar years in which every zone of the region has load (ISO-NE's workbooks start
-# on 1 March 2003, IESO's Ontario Demand on 1 May 2002) and, for PJM, FERC Form 714's years after EKPC joined in June
-# 2013 except 2015, whose monthly totals are too low (docs/design.md, "Neighboring regions' load data"). PJM_East and
-# PJM_Rest sum the transmission zones of EIA-930's subregion files, whose usable hours start on 18 September 2018; TGW's
-# historical temperatures end in 2019, so they have 2018 and 2019 only.
+# Default training years, all ending in 2019, the last year of TGW's historical temperatures: for ISO-NE, every year of
+# its FERC Form 714 total, which starts in 2006; for IESO, the full calendar years of Ontario Demand, which starts on 1
+# May 2002; for PJM, FERC Form 714's years after EKPC joined in June 2013 except 2015, whose monthly totals are too low
+# (docs/design.md, "Neighboring regions' load data"). PJM_East and PJM_Rest sum the transmission zones of EIA-930's
+# subregion files, whose usable hours start on 18 September 2018, so they have 2018 and 2019 only.
 const PJM_EAST_ZONES = ["AECO", "BGE", "DPL", "JCPL", "PECO", "PEPCO", "PSEG", "RECO"]
 const PJM_REST_ZONES = ["AEP", "APS", "ATSI", "COMED", "DAY", "DEOK", "DOM", "DUQ", "EKPC", "METED", "PENELEC", "PPL"]
 const REGIONS = Dict(
-    "ISONE" => Region("NENG_Rest", ["ME", "NH", "VT", "CT", "RI", "SEMA", "WCMA", "NEMA"], NY_TZ, "US",
-                      collect(2004:2019)),
+    "ISONE" => Region("NENG_Rest", ["ISONE"], NY_TZ, "US", collect(2006:2019)),
     "IESO" => Region("IESO", ["ON"], "America/Toronto", "ON", collect(2003:2019)),
     "PJM" => Region("PJM", ["PJM"], NY_TZ, "US", [2014; 2016:2019]),
     "PJM_East" => Region("PJM_East", PJM_EAST_ZONES, NY_TZ, "US", [2018, 2019]),

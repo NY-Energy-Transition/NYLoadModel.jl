@@ -360,13 +360,34 @@ The GenX case's neighbor zones are NENG_Rest (all of ISO-NE), PJM_East (IPM regi
 (PJM_PENE, PJM_WMAC, PJM_ATSI, PJM_AP, PJM_COMD, PJM_Dom and PJM_West) and IESO, as the case's
 `pg_settings/model_definition.yml` aggregates them. Hydro-Québec is a zone with no demand in the case.
 
-- ISO-NE: `isone.py` reads ISO-NE's yearly SMD hourly workbooks, 1 March 2003 to 2019. The load is the real-time
-  demand of the eight load zones, which sum to the system sheet's demand in every year. From 1 June 2018 it includes
-  the "grossed up demand response value" (the workbooks' Notes sheet), a level shift inside the training years. On
-  each DST day the hour ending 2 matches no clock hour in spring and two in fall (in 2003-2015 it is 0 in spring and
-  the sum of the two repeated hours in fall; from 2016 it is interpolated and averaged). The reader drops it; in fall
-  the two clock hours it combined are interpolated. Annual demand peaks at 134.1 TWh in 2005 and falls to 117.3 TWh
-  in 2019.
+- ISO-NE: `ferc714.jl` reads ISO-NE's hourly total for 2006-2025 from FERC Form 714 as PUDL publishes it (respondent
+  185, ISO New England Inc.; release v2026.12.0, Creative Commons Attribution 4.0, which requires attribution).
+  ISO-NE's own hourly data by load zone train no network, since ISO-NE's website terms warn that non-personal use may
+  violate copyright (`docs/data.md`). The sum of its eight load zones from those data, the eight-zone sum below, was
+  used only to check the series.
+  - Hours. ISO-NE gives its hours in prevailing Eastern time, but PUDL converts them to UTC as Eastern Standard Time,
+    so in daylight saving time PUDL's hours are one hour late. Through 2020 each row's time is the start of its hour;
+    from 2021, the first year PUDL reads from FERC's XBRL filings, it is the end. On the day the clocks go forward, one
+    row holds no hour of its own (a filler row), and `prepare` drops it. On the day they go back, `prepare` drops the
+    row for 01:00, which prevailing time has twice, and fills the hours it could belong to by interpolation. The
+    docstring of `src/ferc714.jl` gives the evidence. Read this way, the series has an hourly correlation of at least
+    0.9997 with the eight-zone sum in every year from 2006 to 2019. Over the 14 years together the correlation is
+    0.9999, against 0.978 for PUDL's hours as they are and 0.988 for all of them moved one hour earlier.
+  - Level. Its annual energy is 1.4% to 1.7% above the eight-zone sum in every year from 2006 to 2019, and its energy
+    in each month 1.3% to 2.0% above. The difference averages 1.6% both before and after June 2018, when the eight-zone
+    sum begins to include ISO-NE's grossed-up demand response, so that change does not show in monthly energy.
+    EIA-930's ISO-NE demand, which starts in July 2015, drifts against both: the series moves from 1.2% below it in
+    July to December 2015 to 0.7% above it in 2019, and the eight-zone sum from 2.6% to 0.9% below it. Annual energy
+    is highest in 2007, at 134.5 TWh, and falls to 119.2 TWh in 2019.
+  - Quality. Apart from the rows that `prepare` drops on the days the clocks change, no year from 2006 to 2019 has
+    missing rows, zero or negative loads, or a break in level like PJM's in 2015. PUDL flags six of ISO-NE's rows from
+    2006 to 2025 for imputation, its mark for missing or anomalous values, and `prepare` reads them as missing; five of
+    them fall on days the clocks change. `prepare` does not apply PUDL's flags to PJM's rows, as when PJM's network was
+    trained. The hours of 28 November 2006, 21:00 UTC,
+    and 10 December 2007, 04:00 UTC, are the only ones more than 5% below the eight-zone sum, which the series
+    otherwise exceeds. PUDL does not flag them, so they are kept.
+  - Training years. 2006-2019: PUDL's FERC Form 714 table starts in 2006, and TGW's historical run ends in 2019.
+    ISO-NE's network of 2026-12-13 was trained on the eight-zone sum for 2004-2019.
 - IESO: `ieso.py` reads Ontario Demand from 1 May 2002 and the ten zones from 1 May 2003, both in Eastern Standard
   Time all year. Ontario Demand has no missing hours from May 2002 to 2019 and is 135.1 TWh in 2019. In 35 hours, all
   in 2016, every zone reads 0; 29 of them stay missing after interpolation. The zones' levels shift between Ottawa
@@ -390,7 +411,11 @@ The GenX case's neighbor zones are NENG_Rest (all of ISO-NE), PJM_East (IPM regi
   May 2015 the monthly totals are 6% to 21% below the same months of 2014 and 2016, and October 2015 is also low, so
   2015 is not used. PJM's total grows from 694.6 TWh in 2006 to 791.1 TWh in 2013 as zones join, and is 787.2 TWh in
   2019. EIA-930's PJM demand, public from July 2015, has the right hours, but in 2016-2019 it is on average 1.6 GW
-  (1.8%) higher than FERC's series, and the difference ranges from about 0.2 to 5 GW (1st to 99th percentile).
+  (1.8%) higher than FERC's series, and the difference ranges from about 0.2 to 5 GW (1st to 99th percentile). From
+  2021, the first year PUDL reads from FERC's XBRL filings, PJM's hours match EIA-930's PJM demand best when moved
+  one hour earlier than `prepare` reads them, in November to February and April to September of every year from 2021
+  to 2025. `prepare` does not correct this, so PJM's hours from 2021 are one hour late; the PJM network trains only
+  on years up to 2019.
 - PJM, by transmission zone: `eia930.jl` reads PJM's rows of EIA-930's half-year subregion files (public domain;
   "Source: U.S. Energy Information Administration, Form EIA-930", downloaded 2026-12-14). PJM's 20 subregion codes are
   its transmission zones, one to one: AE is AECO, BC BGE, JC JCPL, PE PECO, PEP PEPCO, PS PSEG, AP APS, CE COMED, ME
@@ -434,25 +459,25 @@ The GenX case's neighbor zones are NENG_Rest (all of ISO-NE), PJM_East (IPM regi
 
 `src/regions.jl` gives each neighbor one network (open item 8). Each is the baseline network with a single zone, the
 region, as the Python version's `python/scripts/compare_pjm_sources.py` (tag `python-final`) built PJM's:
-- target: the region's total load, the sum of ISO-NE's eight load zones, Ontario Demand, or FERC Form 714's PJM total.
-  ISO-NE's network predicts the total from one temperature, like PJM's, rather than predicting each of the eight zones
-  from its own temperature (chosen for the networks of 2026-12-13 and not yet reviewed);
+- target: the region's total load (FERC Form 714's ISO-NE or PJM total, or Ontario Demand);
 - temperature: the population-weighted mean over the region's zones (`weather.region_temperature` of NENG_Rest, IESO
   and PJM), and its mean over the previous 24 hours;
 - calendar: hour and day of year in UTC; day of week and holidays in Eastern time (`America/Toronto` for IESO, whose
   offsets equal New York's), with the US federal calendar for ISO-NE and PJM and Ontario's holidays for IESO;
 - year: the calendar year. In the series it is fixed at the last training year, 2019 for all three.
 
-The networks of 2026-12-13 were trained on TGW's historical zone temperatures with three seeds: ISO-NE on 2004-2019
-(140,256 hours), IESO on 2003-2019 (149,016 hours) and PJM on 2014 and 2016-2019 (43,824 hours). They were trained with
-the Python version (`BaselineModel.fit`, with the target, temperature, calendar, years and seeds of `src/regions.jl`)
-and converted with `python/scripts/export_networks.py` (tag `python-final`); the networks ran for 94 to 289 epochs.
-PJM's network has the same weights as the `ferc` network of `compare_pjm_sources.py`. `train-region` trains networks
-with the same inputs, years and seeds in Julia; since Julia's random numbers differ from scikit-learn's, its networks
-differ from these (`docs/parity.md`). On 2026-12-13 `train-region` also trained all three in Julia. Over weather years
+All three networks were trained on TGW's historical zone temperatures with three seeds. ISO-NE's network was trained
+on 2026-12-18 in Julia with `train-region`, on 2006-2019 (122,707 hours; the first five hours of 2006 in UTC precede
+FERC's first row), and ran for 131 to 157 epochs. PJM's and IESO's networks were trained on 2026-12-13: IESO on
+2003-2019 (149,016 hours) and PJM on 2014 and 2016-2019 (43,824 hours). They were trained with the Python version
+(`BaselineModel.fit`, with the target, temperature, calendar, years and seeds of `src/regions.jl`) and converted with
+`python/scripts/export_networks.py` (tag `python-final`); they ran for 175 to 289 epochs. PJM's network has the same
+weights as the `ferc` network of `compare_pjm_sources.py`. `train-region` trains networks with the same inputs, years
+and seeds in Julia; since Julia's random numbers differ from scikit-learn's, its networks differ from these
+(`docs/parity.md`). On 2026-12-13 `train-region` also trained PJM's and IESO's networks in Julia. Over weather years
 1982-2019, with the year input at 2019, Welch's t for the difference between the languages' seed means (Julia minus
-Python, three seeds each) is -0.69 for ISO-NE, -0.52 for PJM and 0.75 for IESO for the mean annual energy, and
--0.13, -0.91 and -0.18 for the mean annual peak.
+Python, three seeds each) is -0.52 for PJM and 0.75 for IESO for the mean annual energy, and -0.91 and -0.18 for the
+mean annual peak.
 
 Each network was also trained without 2016, and without 2019, and scored on the year left out against observed hourly
 load. For 2016 the year input is 2016; for 2019 it is 2018, the last training year, as in the series. R² is that of
@@ -461,9 +486,13 @@ too much. Each cell gives R², mean absolute percentage error and bias of the me
 
 | Region | 2016 held out | 2019 held out (year input 2018) |
 |---|---|---|
-| ISO-NE | 0.969, 2.65%, +0.44% | 0.944, 3.38%, +1.63% |
+| ISO-NE | 0.968, 2.71%, +0.57% | 0.944, 3.38%, +1.77% |
 | PJM | 0.964, 2.87%, +0.46% | 0.956, 3.02%, +1.46% |
 | IESO | 0.941, 2.88%, +0.78% | 0.939, 2.75%, -0.37% |
+
+ISO-NE's network in releases data-2026-12-13 and data-2026-12-14, the eight-zone network below, was trained on the sum
+of ISO-NE's eight load zones for 2004-2019. Trained and scored on that sum in the same tests, it gave 0.969, 2.65%,
++0.44% for 2016 and 0.944, 3.38%, +1.63% for 2019.
 
 In the same 2019 test, New York's baseline, trained on airport temperatures, had a bias of +0.89% ("Tests of the
 baseline network against observed load"); in the 2016 test on TGW temperatures its error was 2.22% and its bias
@@ -479,9 +508,9 @@ error. In 2019, a training year, the series are within 0.7% of the observed ener
 
 | Region | Year | Observed TWh | Series TWh | Observed peak GW | Series peak GW |
 |---|---|---|---|---|---|
-| ISO-NE | 2017 | 119.2 | 117.1 | 23.5 | 22.9 |
-| ISO-NE | 2018 | 121.5 | 119.3 | 25.6 | 25.2 |
-| ISO-NE | 2019 | 117.3 | 117.5 | 24.0 | 23.8 |
+| ISO-NE | 2017 | 121.2 | 118.8 | 24.0 | 23.4 |
+| ISO-NE | 2018 | 123.5 | 121.0 | 26.0 | 25.6 |
+| ISO-NE | 2019 | 119.2 | 119.2 | 24.3 | 24.5 |
 | PJM | 2017 | 773.5 | 777.1 | 145.6 | 142.2 |
 | PJM | 2018 | 806.7 | 800.2 | 150.7 | 153.7 |
 | PJM | 2019 | 787.2 | 791.4 | 151.6 | 150.8 |
@@ -489,17 +518,44 @@ error. In 2019, a training year, the series are within 0.7% of the observed ener
 | IESO | 2018 | 137.5 | 136.2 | 23.2 | 22.7 |
 | IESO | 2019 | 135.1 | 134.2 | 21.8 | 21.7 |
 
-In earlier years the series are well below the observed load of ISO-NE and IESO, whose loads have fallen: in 2004-2008,
-over the same 8,760 hours, ISO-NE's observed load is 129.5 to 134.1 TWh against 115.4 to 118.4 TWh in the series, and
-IESO's 148.2 to 157.0 TWh against 132.3 to 136.2 TWh. With the year predicted as the year input, the networks give
-every training year's energy within 2% of the observed. Over weather years 1982-2019, the series average 116.9 TWh for
-ISO-NE, 784.5 TWh for PJM and 133.8 TWh for IESO, with mean annual peaks of 23.8, 151.8 and 22.9 GW.
+In earlier years the series are well below the observed load of ISO-NE and IESO, whose loads have fallen. Over the
+same 8,760 hours, ISO-NE's observed load in 2006-2008 is 131.3 to 134.5 TWh against 117.1 to 119.5 TWh in the series,
+and IESO's in 2004-2008 is 148.2 to 157.0 TWh against 132.3 to 136.2 TWh. With the year predicted as the year input,
+the networks give every training year's energy within 2% of the observed. Over weather years 1982-2019, the series
+average 118.6 TWh for ISO-NE, 784.5 TWh for PJM and 133.8 TWh for IESO, with mean annual peaks of 24.2, 151.8 and
+22.9 GW.
 
 The observed series were also checked for clock errors. For each training year, moving the observed load one hour
 earlier or later raised the root-mean-square difference from the networks' in-sample predictions, both in June to
 August and in December to February, in all three regions. A year whose summer hours were off by one, as when daylight
 saving time is read wrongly, would fit best when shifted in summer. The check cannot find an error that every training
 year shares, because the network would learn it.
+
+The table compares the series of ISO-NE's network trained on FERC Form 714's total (the FERC network) with those of
+the eight-zone network. Each cell is the FERC network's series minus the eight-zone network's, as a percentage of the
+eight-zone network's, for the mean over the experiment's weather years (1982-2019 for the historical run). Winter is
+December to February. Every year's annual peak falls in June to August in both series, so the summer peak's difference
+is the annual peak's. The FERC network's mean annual energy is 1.45% to 1.48% higher, within the 1.4% to 1.7% by which
+FERC's observed series exceeds the eight-zone sum. Its winter peaks differ by less than its energy, and in the
+projections its summer peaks differ by more.
+
+| Experiment | Mean annual energy | Mean annual peak | Mean winter peak |
+|---|---|---|---|
+| historical_1980_2019 | +1.46% | +1.46% | +1.03% |
+| rcp45cooler_2020_2059 | +1.45% | +1.58% | +1.09% |
+| rcp45cooler_2060_2099 | +1.45% | +1.60% | +1.27% |
+| rcp45hotter_2020_2059 | +1.45% | +1.62% | +1.19% |
+| rcp45hotter_2060_2099 | +1.45% | +1.68% | +1.37% |
+| rcp85cooler_2020_2059 | +1.45% | +1.53% | +1.17% |
+| rcp85cooler_2060_2099 | +1.45% | +1.67% | +1.42% |
+| rcp85hotter_2020_2059 | +1.45% | +1.60% | +1.27% |
+| rcp85hotter_2060_2099 | +1.48% | +1.86% | +1.49% |
+
+The two networks' series change almost equally from the historical run to each projection: mean annual energy by
+the same percentage to within 0.02 percentage points, mean annual peak to within 0.51 (+28.2% for the FERC network's
+series and +27.7% for the eight-zone network's in rcp85hotter_2060_2099), and mean winter peak to within 0.42. Their
+hourly correlation is at least 0.998 in every weather year. The PJM_East, PJM_Rest and IESO columns of the two sets of
+series are identical.
 
 ## Splitting PJM between PJM_East and PJM_Rest
 
@@ -855,9 +911,11 @@ PJM_East (16%), 101.5 TWh to PJM_Rest (17%) and 23.8 TWh to IESO (18%).
    behind-the-meter solar installed by 2019 (not yet checked against a NYISO source). ACORN also subtracts its
    distributed solar from load (`FULL_SIMULATION.jl`), so some of that solar may be counted twice.
 8. Neighbor load models:
-   - One baseline network each for NENG_Rest, IESO and PJM. A network drops any hour in which one of its zones is
-     missing, so it trains on the full calendar years in which all its zones have load: NENG_Rest 2004-2019 and IESO
-     2003-2019.
+   - One baseline network each for NENG_Rest, IESO and PJM, trained on the region's total load in years up to 2019,
+     the last year of TGW's historical run: NENG_Rest on 2006-2019, every year of PUDL's FERC Form 714 table, and IESO
+     on 2003-2019, the full calendar years of Ontario Demand, which starts on 1 May 2002.
+   - ISO-NE's own hourly data by load zone are not used: ISO-NE's website terms warn that non-personal use may violate
+     copyright (`docs/data.md`).
    - PJM's network models PJM's total load with one temperature, the population-weighted mean over all 20
      transmission zones (`weather.read_neighbor_weights("PJM")`), and day of week and holidays in Eastern time. It
      needs only to be a reasonable constraint on what happens in New York.
@@ -876,11 +934,12 @@ PJM_East (16%), 101.5 TWh to PJM_Rest (17%) and 23.8 TWh to IESO (18%).
    usable load only from 18 September 2018, 15.5 months before it. EIA-930's PJM total starts in July 2015 and is about
    2% higher than FERC's ("Neighboring regions' load data").
 
-   The three networks were trained on 2026-12-13 ("Neighboring regions' networks"). PJM is split by B2, one of the
-   splits compared in "Splitting PJM between PJM_East and PJM_Rest": the PJM network's total times PJM_East's share with
-   the cooling term. It uses only EIA-930's subregion files, TGW's temperatures and the PJM network, and no Data Miner
-   data, so its PJM_East and PJM_Rest series can be shared; release data-2026-12-14 holds the share and the series.
-   Still open: the scaling to GenX's demand.
+   PJM's and IESO's networks were trained on 2026-12-13 and ISO-NE's on 2026-12-18 ("Neighboring regions' networks").
+   PJM is split by B2, one of the splits compared in "Splitting PJM between PJM_East and PJM_Rest": the PJM network's
+   total times PJM_East's share with the cooling term. It uses only EIA-930's subregion files, TGW's temperatures and
+   the PJM network, and no Data Miner data, so its PJM_East and PJM_Rest series can be shared; release data-2026-12-14
+   holds the share and the series. Its ISO-NE series come from the eight-zone network ("Neighboring regions'
+   networks"). Still open: publishing the FERC network of ISO-NE and its series, and the scaling to GenX's demand.
 9. EV clock time. EVI-Pro Lite's profiles are in local time, and drivers' schedules follow clock time, which moves to
    daylight saving time from March to November. The model uses standard time all year, just as the building networks
    read NREL's timestamps as standard time, so from March to November its charging runs an hour late on the clock.

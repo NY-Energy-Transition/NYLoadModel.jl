@@ -162,26 +162,24 @@ The network is the baseline network with a single zone, the region. It predicts 
 temperature, the population-weighted mean of the temperatures of the region's zones (ISO-NE's eight load zones,
 Ontario, or PJM's 20 transmission zones) in a `T2_zones_<experiment>.parquet` file. Day of week and holidays are taken
 in Eastern time, with the US federal holidays for ISO-NE and PJM and Ontario's holidays for IESO. The load file is the
-output of `download-isone` for ISO-NE (its eight load zones, which `train-region` sums), `download-ieso --kind
-ontario` for IESO (Ontario Demand) or `download-ferc714` for PJM (PJM's total from FERC Form 714). The Julia
-`download-isone` reads only the `.xlsx` workbooks of 2017-2019. Reading ISO-NE's workbooks of 2003-2016, in the old
-`.xls` format, needs the Python version at the tag `python-final`, so ISO-NE's file for 2003-2019 comes from that version
-(the first command below, run in a checkout of the tag). By default ISO-NE's network trains on 2004-2019
-and IESO's on 2003-2019, the full calendar years in which all of the region's zones have load. PJM's trains on 2014
-and 2016-2019, FERC Form 714's full years after EKPC joined PJM in June 2013 without 2015, whose monthly totals are
-too low (`docs/design.md`, "Neighboring regions' load data" and open item 8).
+output of `download-ferc714` for PJM and ISO-NE (the region's total from FERC Form 714; `--region ISONE` for ISO-NE)
+or `download-ieso --kind ontario` for IESO (Ontario Demand). By default each network trains on years up to 2019, the
+last year of TGW's historical run: ISO-NE's on 2006-2019, every year of its FERC Form 714 total, and IESO's on
+2003-2019, the full calendar years of Ontario Demand, which starts on 1 May 2002. PJM's trains on 2014 and 2016-2019,
+FERC Form 714's full years after EKPC joined PJM in June 2013 without 2015, whose monthly totals are too low
+(`docs/design.md`, "Neighboring regions' load data" and open item 8).
 
 ```
-# historical load: ISO-NE's from the Python version (tag python-final), IESO's and PJM's from the Julia one
-uv run --project python ny-load-model download-isone --years 2003-2019 --raw-dir data/isone \
-    --out data/isone/load_2003_2019.parquet
+# historical load
 julia --project=. -m NYLoadModel download-ieso --years 2002-2019 --raw-dir data/ieso \
     --out data/ieso/ontario_2002_2019.parquet
 julia --project=. -m NYLoadModel download-ferc714 --years 2006-2019 --raw-dir data/ferc714 \
     --out data/ferc714/pjm_2006_2019.parquet
+julia --project=. -m NYLoadModel download-ferc714 --years 2006-2019 --raw-dir data/ferc714 --region ISONE \
+    --out data/ferc714/isone_2006_2019.parquet
 
 # one network per region, trained on TGW's historical temperatures
-julia --project=. -m NYLoadModel train-region --region ISONE --load data/isone/load_2003_2019.parquet \
+julia --project=. -m NYLoadModel train-region --region ISONE --load data/ferc714/isone_2006_2019.parquet \
     --temperature data/neighbors/tgw/T2_zones_historical_1980_2019.parquet --out models/isone.network.json
 julia --project=. -m NYLoadModel train-region --region IESO --load data/ieso/ontario_2002_2019.parquet \
     --temperature data/neighbors/tgw/T2_zones_historical_1980_2019.parquet --out models/ieso.network.json
@@ -208,16 +206,8 @@ takes New York's increase per unit of load. `write_neighbor_ev` writes it as `ne
 `neighbor_load_<year>.csv`, with the same columns, and `neighbor_ev_summary.csv` (docs/design.md, "Neighbors' EV load
 from EFS").
 
-The Python version's `python/scripts/compare_pjm_sources.py`, run in a checkout of the tag `python-final`, trains PJM's
-network three ways, on the sum of Data Miner's 20 zones (2014-2019, and 2014 and 2016-2019) and on FERC Form 714's PJM
-total (2014 and 2016-2019), and writes each network's hourly predictions for every TGW experiment, with annual energy
-and peaks, to the folder it is given. Because it uses Data Miner's data, its outputs are for use inside the lab only and
-go under `data/`:
-
-```
-python/.venv/bin/python python/scripts/compare_pjm_sources.py data/neighbors/tgw \
-    data/pjm/load_2002_2019.parquet data/ferc714/pjm_2006_2019.parquet data/pjm/compare
-```
+PJM's networks trained on Data Miner's zones and on FERC Form 714's total were compared inside the lab; `docs/design.md`
+(open item 8) gives the result.
 
 ### PJM_East and PJM_Rest
 
@@ -265,7 +255,10 @@ neighbors' series with PJM's total in one column, and no share. `data-2026-12-14
 `neighbor_networks` and splits PJM in each `neighbor_load_<experiment>`; in every hour PJM_East and PJM_Rest sum to
 the PJM column of `data-2026-12-13`, and ISONE and IESO are unchanged. Its `ny_networks` and `ny_load_historical` are
 copies of `data-2026-12-13`'s tarballs, so that one release holds every artifact. Neither release has New York series
-for the future experiments, because New York's zone temperatures for those experiments had not been extracted.
+for the future experiments, because New York's zone temperatures for those experiments had not been extracted. In
+both releases, ISO-NE's network was trained on the sum of ISO-NE's eight load zones from ISO-NE's own hourly data,
+which this package does not use (`docs/data.md`); `train-region` trains ISO-NE's network on ISO-NE's total from FERC
+Form 714.
 
 To publish a new set, put each artifact's files and a NOTICE.md in a folder and run
 
@@ -292,9 +285,8 @@ The comment or docstring at the top of each file describes what it does. The mod
 | Module | Contents |
 |---|---|
 | `nyiso` | download NYISO's integrated real-time actual load (palIntegrated) and convert it to hourly UTC load by zone |
-| `isone` | download ISO-NE's SMD hourly workbooks and convert them to hourly UTC load by zone |
 | `ieso` | download IESO's hourly demand reports (Ontario Demand or the ten zones) and convert them to hourly UTC load |
-| `ferc714` | download PUDL's FERC Form 714 hourly demand table and convert PJM's rows to hourly UTC total load |
+| `ferc714` | download PUDL's FERC Form 714 hourly demand table and convert PJM's or ISO-NE's rows to hourly UTC total load |
 | `pjm` | download PJM's hourly metered load from Data Miner (needs a key) and convert it to hourly UTC load by transmission zone |
 | `series` | helpers for hourly tables, shared by the load readers |
 | `weather` | read zonal temperature; previous-24-hour means; gap filling for station records; the neighbors' zone temperatures from TGW cells |

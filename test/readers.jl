@@ -1,62 +1,7 @@
 # Load readers on small synthetic files laid out like the published ones, and the PJM downloader against a fake API.
-using CSV, DataFrames, Dates, Parquet2, Test, XLSX
+using CSV, DataFrames, Dates, Parquet2, Test
 using NYLoadModel
-using NYLoadModel: NYISO, ISONE, IESO, PJM, FERC714, EIA930
-
-@testset "ISO-NE" begin
-    @testset "to_utc on DST days" begin
-        days = Date.(["2019-03-10", "2019-11-03", "2019-07-01"])
-        long = DataFrame([(date=d, hour_ending=h, zone="ME", load=1.0) for d in days for h in 1:24])
-        out = ISONE.to_utc(long)
-        t = Dict((Dates.format(r.date, "mm-dd"), r.hour_ending) => r.time for r in eachrow(out))
-        @test !haskey(t, ("03-10", 2)) && !haskey(t, ("11-03", 2))        # hour ending 2 dropped on both DST days
-        @test t[("03-10", 1)] == DateTime(2019, 3, 10, 5)                  # began 00:00 EST
-        @test t[("03-10", 3)] == DateTime(2019, 3, 10, 6)                  # ended 03:00 EDT, began 01:00 EST
-        @test t[("03-10", 24)] == DateTime(2019, 3, 11, 3)                 # began 23:00 EDT
-        @test t[("11-03", 1)] == DateTime(2019, 11, 3, 4)                  # began 00:00 EDT
-        @test t[("11-03", 3)] == DateTime(2019, 11, 3, 7)                  # began 02:00 EST, after the repeated hour
-        @test t[("07-01", 1)] == DateTime(2019, 7, 1, 4)
-        @test sort([count(==(d), out.date) for d in days]) == [23, 23, 24]
-    end
-
-    function write_isone(path, days; old_names=true, drop_zone=nothing)
-        rows = [(Date=DateTime(d), Hour=h, DA_DEMD=1.0, DEMAND=1000.0 + 10h) for d in days for h in 1:24]
-        df = DataFrame(rows)
-        zones = ["ME", "NH", "VT", "CT", "RI"]
-        append!(zones, old_names ? ["SEMASS", "WCMASS", "NEMASSBOST"] : ["SEMA", "WCMA", "NEMA"])
-        sheets = Pair{String, Any}["Notes" => DataFrame(note=["synthetic"]),
-                                   "ISONE CA" => transform(df, :DEMAND => (x -> 8x) => :DEMAND)]
-        for z in zones
-            z == drop_zone || push!(sheets, z => df)
-        end
-        push!(sheets, "Verification" => DataFrame(check=[1]))
-        XLSX.writetable(path, sheets; overwrite=true)
-    end
-
-    @testset "prepare" begin
-        dir = mktempdir()
-        days = Date(2007, 11, 3):Day(1):Date(2007, 11, 5)          # 4 November 2007 is the fall DST day
-        write_isone(joinpath(dir, ISONE.file_name(2007)), days)  # an .xlsx workbook under the 2007 .xls name
-        load = ISONE.prepare(dir, 2007, 2007)
-        @test names(load) == ["time"; ISONE.ZONES]                    # old sheet names mapped; system sheet ignored
-        @test first(load.time) == DateTime(2007, 11, 3, 4) && issorted(load.time)
-        @test nrow(load) == 24 + 25 + 24 && !any(isnan, Matrix(load[!, ISONE.ZONES]))
-        # the two hours the merged hour ending 2 stood for are interpolated between hour endings 1 and 3
-        me = Dict(zip(load.time, load.ME))
-        @test me[DateTime(2007, 11, 4, 4)] == 1010 && me[DateTime(2007, 11, 4, 7)] == 1030
-        @test me[DateTime(2007, 11, 4, 5)] ≈ 1010 + 20 / 3
-        @test me[DateTime(2007, 11, 3, 4)] == 1010 && me[DateTime(2007, 11, 5, 5)] == 1010
-    end
-
-    @testset "missing zone, file names and years" begin
-        dir = mktempdir()
-        path = joinpath(dir, "2019_smd_hourly.xlsx")
-        write_isone(path, [Date(2019, 7, 1)]; old_names=false, drop_zone="RI")
-        @test_throws r"RI" ISONE.read_year(path)
-        @test ISONE.file_name(2015) == "2015_smd_hourly.xls" && ISONE.file_name(2019) == "2019_smd_hourly.xlsx"
-        @test_throws r"2020" ISONE.download(2019, 2020, "/nonexistent")
-    end
-end
+using NYLoadModel: NYISO, IESO, PJM, FERC714, EIA930
 
 function write_ieso(path, kind, days; zero_hour=nothing)
     lines = ["\\\\Hourly Demand Report,,,", "\\\\Created at 2020-01-31 08:00:00,,,", "\\\\For 2019,,,"]
@@ -132,6 +77,60 @@ end
         dir2 = mktempdir()
         write_table(dir2, [(999, DateTime(2016, 7, 1, 5), 1.0)])
         @test_throws r"PJM" FERC714.prepare(dir2, 2016, 2016)
+    end
+
+    @testset "ISO-NE's rows: prevailing time, hour beginning to 2020, hour ending from 2021" begin
+        isone(s) = FERC714.to_utc(DateTime.(s), "ISONE")
+        @test isone(["2006-01-15T05:00", "2006-07-01T05:00"]) == DateTime.(["2006-01-15T05:00", "2006-07-01T04:00"])
+        # 10 March 2019, clocks forward: the row for 01:00 is filler, the row for 02:00 is the hour from 01:00 EST
+        spring = isone(["2019-03-10T05:00", "2019-03-10T06:00", "2019-03-10T07:00", "2019-03-10T08:00"])
+        @test isequal(spring, [DateTime(2019, 3, 10, 5), missing, DateTime(2019, 3, 10, 6), DateTime(2019, 3, 10, 7)])
+        # 3 November 2019, clocks back: the row for 01:00 is dropped; 00:00 is EDT, 02:00 EST
+        fall = isone(["2019-11-03T05:00", "2019-11-03T06:00", "2019-11-03T07:00"])
+        @test isequal(fall, [DateTime(2019, 11, 3, 4), missing, DateTime(2019, 11, 3, 7)])
+        # from 2021 each row's time is the end of its hour; 2021's rows start at 01:00, after 2020's last row
+        ending = isone(["2021-01-01T04:00", "2021-01-01T06:00", "2021-07-01T06:00", "2021-03-14T06:00",
+                        "2021-03-14T07:00", "2021-03-14T08:00"])
+        @test isequal(ending, [DateTime(2021, 1, 1, 4), DateTime(2021, 1, 1, 5), DateTime(2021, 7, 1, 4),
+                               DateTime(2021, 3, 14, 5), missing, DateTime(2021, 3, 14, 6)])
+        @test FERC714.to_utc(DateTime.(["2015-07-01T05:00"])) == [DateTime(2015, 7, 1, 5)]   # PJM by default
+        @test_throws r"NYISO" FERC714.to_utc(DateTime.(["2015-07-01T05:00"]), "NYISO")
+    end
+
+    @testset "prepare ISO-NE's rows" begin
+        dir = mktempdir()
+        pudl(d, hours) = DateTime(d) .+ Hour(5) .+ Hour.(hours)     # rows for these clock hours of local date d
+        rows = Tuple{Int, DateTime, Float64, Union{Missing, String}}[]
+        # 13 March 2016, clocks forward: filler 0 MW in the row for 01:00
+        for (t, v) in zip(pudl(Date(2016, 3, 13), 0:3), [1000.0, 0.0, 1020.0, 1030.0])
+            push!(rows, (FERC714.ISONE_RESPONDENT, t, v, v == 0 ? "negative_or_zero" : missing))
+        end
+        # 6 November 2016, clocks back: the rows for 01:00 and 02:00 hold 1.5 times the load, the second one flagged
+        for (t, v, f) in zip(pudl(Date(2016, 11, 6), 0:4), [1000.0, 2100.0, 2050.0, 1400.0, 1410.0],
+                             [missing, "single_delta", "single_delta", missing, missing])
+            push!(rows, (FERC714.ISONE_RESPONDENT, t, v, f))
+        end
+        push!(rows, (FERC714.PJM_RESPONDENT, DateTime(2016, 11, 6, 5), 99.0, missing))   # another planning area
+        df = DataFrame(respondent_id_ferc714_csv=first.(rows), datetime_utc=[r[2] for r in rows],
+                       demand_reported_mwh=[r[3] for r in rows], demand_imputed_pudl_mwh_imputation_code=last.(rows))
+        Parquet2.writefile(joinpath(dir, FERC714.file_name()), df)
+        load = FERC714.prepare(dir, 2016, 2016; region="ISONE")
+        @test names(load) == ["time", "ISONE"]
+        mw = Dict(zip(load.time, load.ISONE))
+        @test [mw[DateTime(2016, 3, 13, h)] for h in 5:7] == [1000.0, 1020.0, 1030.0]
+        # 04:00 UTC is 00:00 EDT; 05:00 to 07:00 UTC are interpolated to the row for 03:00 EST, 08:00 UTC
+        @test [mw[DateTime(2016, 11, 6, h)] for h in 4:9] ≈ [1000.0, 1100.0, 1200.0, 1300.0, 1400.0, 1410.0]
+        @test_throws r"NYISO" FERC714.prepare(dir, 2016, 2016; region="NYISO")
+        # the command writes the same table; the file is already in --raw-dir, so nothing is downloaded
+        out = joinpath(dir, "isone.csv")
+        redirect_stdout(devnull) do
+            NYLoadModel.run_command(["download-ferc714", "--years", "2016", "--raw-dir", dir, "--region", "ISONE",
+                                     "--out", out])
+        end
+        @test isequal(NYLoadModel.read_load(out), load)
+        @test_throws NYLoadModel.ArgParse.ArgParseError NYLoadModel.run_command(
+            ["download-ferc714", "--years", "2016", "--raw-dir", dir, "--region", "NYISO", "--out", out];
+            testing=true)
     end
 end
 

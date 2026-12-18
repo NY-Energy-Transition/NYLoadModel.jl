@@ -33,7 +33,6 @@ include("series.jl")
 
 # load readers, one module per source
 include("nyiso.jl")
-include("isone.jl")
 include("ieso.jl")
 include("pjm.jl")
 include("ferc714.jl")
