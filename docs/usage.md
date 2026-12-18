@@ -127,59 +127,15 @@ times the factor. With percentages alone it prints only the levels.
 
 `build` also writes `load_summary.csv` (annual energy and peak by year and component) to the series directory.
 Saved models are `.network.json` files, which hold each seed's weights, the inputs and their standardization, the
-training years, and the date and Julia version. To build with models trained in Python, convert them first:
-`uv run --project python python/scripts/export_networks.py models/baseline.pkl models/resstock_up01.pkl
-models/comstock_up32.pkl`.
+training years, and the date and Julia version. The Python version's `python/scripts/export_networks.py` (tag
+`python-final`) converts models trained in Python to these files.
 
-## On a cluster
+## TGW temperatures at the neighbors' grid cells
 
-On a SLURM cluster, the scripts in `scripts/hopper/` run the Python version, in the environment
-that `prepare.sh` installs in `python/.venv`, and their networks are pickles. Two of them train the networks on
-acorn-julia's `zonal_T2C_historical_1980_2019.csv`. Both run from the repository root and take the temperature file as
-their first argument:
-
-```
-bash scripts/hopper/prepare.sh <zonal temperature CSV>
-sbatch scripts/hopper/train_tgw.sbatch <zonal temperature CSV>
-```
-
-`prepare.sh` runs once on the login node. It installs the Python environment and downloads NYISO's load for 2002-2019
-and NREL's NYISO aggregates for ResStock upgrade 1 and ComStock upgrades 32 and 31 (about 1.1 GB), skipping files
-already downloaded. `train_tgw.sbatch` trains the baseline network and the three building networks, and tests a baseline
-trained without one year (2016 by default) against that year's observed load. It then writes the statewide annual
-energy and peak load that each network predicts in each weather year of the temperature file after the first
-(1981-2019 for the historical file), with `python/scripts/hopper/check_tgw.py`. All outputs go to `models/tgw/`. The
-comments at the top of `train_tgw.sbatch` list its outputs and the environment variables that change its defaults.
-
-After `train_tgw.sbatch`, `scripts/hopper/build_tgw.sbatch` writes ACORN's load series for every TGW
-experiment from those networks. It takes the folder that holds acorn-julia's `zonal_T2C_<experiment>.csv` files, one
-per experiment:
-
-```
-sbatch scripts/hopper/build_tgw.sbatch <zonal temperature directory>
-```
-
-For each experiment it writes every year the file covers completely (`build --years all`) to
-`models/tgw/series/<experiment>/`. The residential and commercial series are at full adoption, so a run sets the
-electrification level with ACORN's `load_scaling`. From the historical file the script also writes the bus
-participation files to `models/tgw/series/config/`. Each experiment takes about 40 seconds on a laptop. The comments
-at the top of the script list the environment variables that change its defaults.
-
-`scripts/hopper/extract_tgw_cells.sbatch` reads hourly 2 m temperature from each of the nine TGW experiments at the
-grid cells in `src/data/neighbor_weights.csv`: those nearest the centers of population of the counties in ISO-NE's
-load zones and PJM's transmission zones, and Ontario's places of more than 15,000 people.
-`weather.zone_temperature` averages them, weighted by population, into each zone's temperature. These temperatures
-are averaged over each region's zones for the neighboring regions' networks (`train-region`, below). The script runs
-one array task per experiment, from the repository root, after `prepare.sh`, and takes the folder that holds the
-experiments' folders as its argument:
-
-```
-sbatch scripts/hopper/extract_tgw_cells.sbatch <TGW directory>
-```
-
-Each task writes two Parquet files to `data/neighbors/tgw/`: the cells' temperatures, `T2_cells_<experiment>.parquet`,
-and the 29 zones' temperatures, `T2_zones_<experiment>.parquet` (the `neighbor-temperature` command). The zone files
-are the ones to copy back for training.
+This package does not extract temperatures from TGW's hourly files. The Python version's cluster scripts (tag
+`python-final`, whose `docs/usage.md` describes them) write the temperatures at the neighbors' grid cells.
+`neighbor-temperature` averages that file into each zone's temperature, `T2_zones_<experiment>.parquet`, on which the
+neighbors' networks train (below).
 
 ## Neighboring regions
 
@@ -190,14 +146,15 @@ Ontario, or PJM's 20 transmission zones) in a `T2_zones_<experiment>.parquet` fi
 in Eastern time, with the US federal holidays for ISO-NE and PJM and Ontario's holidays for IESO. The load file is the
 output of `download-isone` for ISO-NE (its eight load zones, which `train-region` sums), `download-ieso --kind
 ontario` for IESO (Ontario Demand) or `download-ferc714` for PJM (PJM's total from FERC Form 714). The Julia
-`download-isone` skips the `.xls` workbooks of 2003-2016, so ISO-NE's file for 2003-2019 comes from the Python version
-(the first command below). By default ISO-NE's network trains on 2004-2019 and IESO's on 2003-2019, the full
-calendar years in which all of the region's zones have load. PJM's trains on 2014 and 2016-2019, FERC Form 714's full
-years after EKPC joined PJM in June 2013 without 2015, whose monthly totals are too low (`docs/design.md`,
-"Neighboring regions' load data" and open item 8).
+`download-isone` reads only the `.xlsx` workbooks of 2017-2019. Reading ISO-NE's workbooks of 2003-2016, in the old
+`.xls` format, needs the Python version at the tag `python-final`, so ISO-NE's file for 2003-2019 comes from that version
+(the first command below, run in a checkout of the tag). By default ISO-NE's network trains on 2004-2019
+and IESO's on 2003-2019, the full calendar years in which all of the region's zones have load. PJM's trains on 2014
+and 2016-2019, FERC Form 714's full years after EKPC joined PJM in June 2013 without 2015, whose monthly totals are
+too low (`docs/design.md`, "Neighboring regions' load data" and open item 8).
 
 ```
-# historical load: ISO-NE's from the Python version, IESO's and PJM's from the Julia one
+# historical load: ISO-NE's from the Python version (tag python-final), IESO's and PJM's from the Julia one
 uv run --project python ny-load-model download-isone --years 2003-2019 --raw-dir data/isone \
     --out data/isone/load_2003_2019.parquet
 julia --project=. -m NYLoadModel download-ieso --years 2002-2019 --raw-dir data/ieso \
@@ -233,10 +190,11 @@ takes New York's increase per unit of load. `write_neighbor_ev` writes it as `ne
 `neighbor_load_<year>.csv`, with the same columns, and `neighbor_ev_summary.csv` (docs/design.md, "Neighbors' EV load
 from EFS").
 
-`python/scripts/compare_pjm_sources.py` trains PJM's network three ways, on the sum of Data Miner's 20 zones (2014-2019,
-and 2014 and 2016-2019) and on FERC Form 714's PJM total (2014 and 2016-2019), and writes each network's hourly
-predictions for every TGW experiment, with annual energy and peaks, to the folder it is given. Because it uses Data
-Miner's data, its outputs are for use inside the lab only and go under `data/`:
+The Python version's `python/scripts/compare_pjm_sources.py`, run in a checkout of the tag `python-final`, trains PJM's
+network three ways, on the sum of Data Miner's 20 zones (2014-2019, and 2014 and 2016-2019) and on FERC Form 714's PJM
+total (2014 and 2016-2019), and writes each network's hourly predictions for every TGW experiment, with annual energy
+and peaks, to the folder it is given. Because it uses Data Miner's data, its outputs are for use inside the lab only and
+go under `data/`:
 
 ```
 python/.venv/bin/python python/scripts/compare_pjm_sources.py data/neighbors/tgw \
@@ -249,7 +207,7 @@ The GenX case divides PJM into PJM_East (transmission zones AECO, BGE, DPL, JCPL
 PJM_Rest (the other 12). EIA-930's subregion files give PJM's hourly load by transmission zone from 18 September 2018,
 and TGW's historical temperatures end in 2019, so the two overlap for 15.5 months. The package gives each region its
 load in two ways, compared in `docs/design.md` ("Splitting PJM between PJM_East and PJM_Rest"); the first, with the
-cooling term, was chosen on 2026-12-14:
+cooling term, is the one the released series use:
 - `pjm-share` fits PJM_East's share of PJM's load on the subregion files, with a value for each month, Eastern hour
   and day type and, with `--temperature`, a temperature term: `--term cooling` (the default) for PJM_East's and
   PJM_Rest's cooling degrees above `--cooling-base` (default 18 °C), with one coefficient each for the whole year, or
@@ -339,4 +297,5 @@ The comment or docstring at the top of each file describes what it does. The mod
 | `cli` | the command line, `julia --project=. -m NYLoadModel` |
 
 `docs/design.md` records the decisions behind the model, its tests against observed load, and the open items.
-`experiments/day_of_week/` holds the code and results of those tests.
+`experiments/day_of_week/` holds the code and results of those tests. `scripts/holdout_baseline.jl` trains the baseline
+network without one year and scores it on that year's observed load.

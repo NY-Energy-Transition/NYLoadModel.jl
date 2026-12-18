@@ -5,7 +5,8 @@
 # validation R², which ends training after 11 epochs that each fail to beat the best score by 1e-4, and keeps the best
 # epoch's networks. Inputs are standardized and targets are not. A network's random numbers come from Xoshiro(seed),
 # so training is reproducible within a Julia version but does not reproduce scikit-learn's networks.
-# test/parity/compare_optimizer.jl checks that, from the same weights and batches, the updates are scikit-learn's.
+# test/parity/compare_optimizer.jl (tag python-final) checked that, from the same weights and batches, the updates
+# are scikit-learn's.
 
 const HIDDEN = (100, 100)
 const MAX_ITER = 5000

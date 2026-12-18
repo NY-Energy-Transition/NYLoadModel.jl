@@ -1,5 +1,5 @@
 # Prediction with saved networks, the building data helpers, allocation, levels and the sienna_ny files. The networks
-# here are small and built by hand; the tests of training stay in the Python package, with the training code.
+# here are small and built by hand; training.jl tests training.
 using CSV, DataFrames, Dates, Random, Statistics, Test
 using NYLoadModel
 const N = NYLoadModel

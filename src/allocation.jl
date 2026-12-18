@@ -63,7 +63,8 @@ end
     update_county_table(path, stock, upgrade, t)
 
 Replace the rows of `stock` and `upgrade` in the county table at `path` with `t` (from `county_increase`), written
-with one decimal as python/scripts/make_county_increase.py writes them; the other rows are left as they are.
+with one decimal as python/scripts/make_county_increase.py (tag python-final) wrote them; the other rows are left
+as they are.
 """
 function update_county_table(path, stock::AbstractString, upgrade::Integer, t::AbstractDataFrame)
     header = "stock,upgrade,county,annual_mwh,heating_mwh,winter_mwh"

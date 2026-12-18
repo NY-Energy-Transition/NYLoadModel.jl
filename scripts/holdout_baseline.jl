@@ -1,13 +1,13 @@
-# Trains a baseline in Julia without one year and scores it on that year's observed load: the Julia counterpart of
-# python/scripts/smoke_baseline.py, for comparing Julia's training with Python's.
+# Trains the baseline network without one year and scores it on that year's observed load.
 #
 # Usage, from the repository root:
-#     julia --project=. test/parity/holdout_baseline.jl <load> <temperature> [test year] [model file]
-# The load and temperature files are wide hourly UTC tables (zones A-K), such as smoke_baseline.py reads; the test
-# year defaults to 2016. Gaps in the temperature are filled (fill_gaps), the networks are trained on every other year
-# of the load, and the test year is scored with its own year as the year input. The script prints the error of each
-# seed's network and of their mean for New York (NYCA), then the mean's error in each zone, and writes the model if
-# a model file is given.
+#     julia --project=. scripts/holdout_baseline.jl <load> <temperature> [test year] [model file]
+# The load file is NYISO's hourly load by zone, as download-nyiso writes it; the temperature file is acorn-julia's
+# zonal temperature, such as zonal_T2C_historical_1980_2019.csv, or a wide hourly UTC table (zones A-K).
+# The test year defaults to 2016. Gaps in the temperature are filled (fill_gaps), the networks are trained on every year
+# of the load except the test year, and the test year is scored with its own year as the year input. The script prints
+# the error of each seed's network and of their mean for New York (NYCA), then the mean's error in each zone, and writes
+# the model if a model file is given.
 using DataFrames, Dates, Printf, Statistics, NYLoadModel
 const N = NYLoadModel
 

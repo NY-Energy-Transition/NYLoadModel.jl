@@ -3,8 +3,8 @@
 """
     load_model(path)
 
-A saved model: a `BaselineModel` or a `SectorModel`, from a .network.json file (python/scripts/export_networks.py writes
-these from the Python package's pickles).
+A saved model: a `BaselineModel` or a `SectorModel`, from a .network.json file (python/scripts/export_networks.py, at
+the tag python-final, writes these from the Python version's pickles).
 """
 function load_model(path::AbstractString)
     d = JSON.parsefile(path)

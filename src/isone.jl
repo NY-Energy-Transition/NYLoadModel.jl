@@ -17,7 +17,7 @@ cover the day; in fall the two clock hours it combined are interpolated from hou
 The 2003 file starts on 1 March 2003. The sheets for SEMA, WCMA and NEMA are named SEMASS, WCMASS and NEMASSBOST
 before 2016; this module uses the later names. `read_year` reads the .xlsx workbooks (2017-2019). It checks a file's
 first four bytes for the zip signature and stops with an error on any other file, such as the legacy .xls workbooks
-(2003-2016), which the Python package's `isone` module reads.
+(2003-2016), which the Python version's `isone` module (tag python-final) reads.
 """
 module ISONE
 
@@ -80,7 +80,8 @@ function read_year(path::AbstractString)
     magic = open(io -> read(io, 4), path)
     magic == UInt8['P', 'K', 3, 4] ||
         throw(ArgumentError("$path is not an .xlsx workbook (a zip file); this package does not read the legacy " *
-                            ".xls workbooks (2003-2016), which the Python package's isone module reads"))
+                            ".xls workbooks (2003-2016), which the Python version's isone module (tag " *
+                            "python-final) reads"))
     xf = XLSX.readxlsx(path)
     frames = DataFrame[]
     for sheet in XLSX.sheetnames(xf)

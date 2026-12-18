@@ -1,4 +1,4 @@
-# Training on small synthetic data, one seed each, as the Python package's tests do: shapes, the year input, zone
+# Training on small synthetic data, one seed each, as the Python version's tests did: shapes, the year input, zone
 # targets and scales, other regions' zones and calendar, reproducibility and the train-baseline command. Uses
 # synthetic_temperature from networks.jl.
 using CSV, DataFrames, Dates, Statistics, Test

@@ -81,8 +81,8 @@ function cli_settings(; testing::Bool=false)
                    "zone (public data)"
             action = :command
         "neighbor-temperature"
-            help = "average a file of TGW cell temperatures (python/scripts/hopper/extract_tgw_cells.py) into the " *
-                   "temperature of every zone in neighbor_weights.csv"
+            help = "average a file of TGW cell temperatures (from the Python version's extract_tgw_cells.py, tag " *
+                   "python-final) into the temperature of every zone in neighbor_weights.csv"
             action = :command
         "download-stock"
             help = "download NREL NYISO aggregates for one or more upgrades"

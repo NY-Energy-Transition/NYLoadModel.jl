@@ -6,7 +6,7 @@
 # total load from one temperature, the population-weighted mean over the region's zones in neighbor_weights.csv
 # (`region_temperature`), with day of week and holidays in the region's local time. Its other inputs and its year
 # input are the baseline network's, so in simulation every weather year is predicted at the load level of the last
-# training year. python/scripts/compare_pjm_sources.py trained PJM's networks this way in Python.
+# training year. python/scripts/compare_pjm_sources.py (tag python-final) trained PJM's networks this way in Python.
 #
 # The series for ACORN hold one standard year (8,760 UTC hours, 29 February removed) relabeled onto the 2019
 # calendar, with day of week and holidays taken from 2019, as `build` writes New York's.
